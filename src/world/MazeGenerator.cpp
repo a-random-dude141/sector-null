@@ -2085,6 +2085,54 @@ void placeChallengeBonusSupplies(BunkerMap& map,
     placeBonusBatch(ItemType::GlowstickPack, extraGlowsticks, 3);
 }
 
+// Throwables are appended after every other pickup with their own Rng, so layouts and
+// the order of existing items stay identical for a given seed.
+void placeThrowableSupplies(BunkerMap& map, uint64_t seed, const DifficultyConfig& cfg) {
+    Rng rng(seed ^ 0x7580A81E5EEDULL);
+    const std::vector<int> bfs = computeBfsDistances(map, map.spawnCell);
+
+    std::vector<GridCoord> cells;
+    for (int gz = 1; gz < map.height - 1; ++gz) {
+        for (int gx = 1; gx < map.width - 1; ++gx) {
+            const CellType ct = map.cellAt(gx, gz);
+            const RoomInfo* room = map.findRoomAt(gx, gz);
+            if ((ct != CellType::Floor && ct != CellType::RoomFloor) ||
+                bfs[cellIndex(gx, gz, map.width)] < 4 || map.findDoorAt(gx, gz) >= 0 ||
+                (room != nullptr && (room->isVault || room->isSpawn || room->isExit))) {
+                continue;
+            }
+            cells.push_back(GridCoord{gx, gz});
+        }
+    }
+    rng.shuffle(cells);
+
+    const int coopBonus = map.isCoop ? 1 : 0;
+    const int decoys = ((cfg.difficulty == Difficulty::Small) ? 1 : 2) + coopBonus;
+    const int flashbangs = ((cfg.difficulty == Difficulty::Large) ? 2 : 1) + coopBonus;
+
+    int placed = 0;
+    for (const GridCoord c : cells) {
+        if (placed >= decoys + flashbangs) {
+            break;
+        }
+        const bool crowded =
+            std::any_of(map.itemSpawns.begin(), map.itemSpawns.end(),
+                        [&](const ItemSpawn& item) { return manhattanDist(c, item.cell) < 3; }) ||
+            std::any_of(map.dualConsoles.begin(), map.dualConsoles.end(),
+                        [&](const auto& dc) { return dc.cellA == c || dc.cellB == c; });
+        if (crowded) {
+            continue;
+        }
+        map.itemSpawns.push_back(ItemSpawn{
+            (placed < decoys) ? ItemType::NoiseDecoy : ItemType::Flashbang,
+            c,
+            tileToWorld(c, 0.0f),
+            static_cast<int>(map.getSector(c))
+        });
+        ++placed;
+    }
+}
+
 } // namespace
 
 BunkerMap MazeGenerator::generate(uint64_t seed, Difficulty difficulty, ChallengeMode challengeMode) {
@@ -2216,6 +2264,9 @@ BunkerMap MazeGenerator::generate(uint64_t seed, Difficulty difficulty, Challeng
 
     // 14. Deterministic challenge-mode bonus supplies pass (separate RNG; no-op on Nightmare).
     placeChallengeBonusSupplies(map, seed, cfg, challengeMode);
+
+    // Thrown gadgets (noise decoys & flashbangs), appended last.
+    placeThrowableSupplies(map, seed, cfg);
 
     return map;
 }
@@ -3802,6 +3853,9 @@ BunkerMap MazeGenerator::generateCoop(uint64_t seed, Difficulty difficulty, Chal
 
     // 16. Deterministic challenge-mode bonus supplies pass (separate RNG; no-op on Nightmare).
     placeChallengeBonusSupplies(map, seed, cfg, challengeMode);
+
+    // Thrown gadgets (noise decoys & flashbangs), appended last.
+    placeThrowableSupplies(map, seed, cfg);
 
     return map;
 }

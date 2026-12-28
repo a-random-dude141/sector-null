@@ -90,6 +90,20 @@ public:
                             const BunkerMap& map,
                             const std::vector<bool>& closedDoorMask);
 
+    // Stuns every active monster within radius that has line of sight to pos (flashbang).
+    // Returns the number of monsters hit.
+    int stunInRadius(const glm::vec3& pos,
+                     float radius,
+                     float durationSec,
+                     const BunkerMap& map,
+                     const std::vector<bool>& closedDoorMask);
+
+    // True if this player currently holds the monster in view (Watcher freeze rule).
+    static bool isObservedBy(const Player& player,
+                             const Monster& monster,
+                             const BunkerMap& map,
+                             const std::vector<bool>& closedDoorMask) noexcept;
+
     // Read-only visibility query (does not mutate monster states).
     bool canAnyMonsterSeePlayer(const Player& player,
                                 const BunkerMap& map,
@@ -107,6 +121,23 @@ public:
     const BalanceProfile& balanceProfile() const noexcept { return balance_; }
 
 private:
+    void updateWatcher(Monster& monster,
+                       float dt,
+                       const BunkerMap& map,
+                       WorldInteractables& interactables,
+                       std::vector<bool>& closedDoorMask,
+                       const Player* const* players,
+                       int playerCount,
+                       NoiseBus& noiseBus,
+                       std::vector<SoundEvent>& soundEvents,
+                       MonsterUpdateResult& result);
+
+    void relocateWatcher(Monster& monster,
+                         const BunkerMap& map,
+                         const std::vector<bool>& closedDoorMask,
+                         const Player* const* players,
+                         int playerCount);
+
     GridCoord pickNextPatrolWaypoint(Monster& monster,
                                      const BunkerMap& map,
                                      const glm::vec3& playerPos);

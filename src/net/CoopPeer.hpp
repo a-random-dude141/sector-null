@@ -22,7 +22,8 @@ enum class PeerConnectionState : uint8_t {
     HostingWaiting,
     Connecting,
     Connected,
-    TimedOut
+    TimedOut,
+    Reconnecting // Client lost an in-match link and is trying to resume it.
 };
 
 struct NetStats {
@@ -58,6 +59,12 @@ public:
                      const std::string& callsign = "PARTNER");
 
     void disconnect(bool sendNotice = true);
+
+    // Client only: while enabled (in a match), a timeout starts a reconnect instead of TimedOut.
+    void setResumeEnabled(bool enabled) noexcept { resumeEnabled_ = enabled; }
+    float reconnectSecondsRemaining() const noexcept {
+        return state_ == PeerConnectionState::Reconnecting ? reconnectRemaining_ : 0.0f;
+    }
 
     void updateHostLobbyConfig(uint8_t difficulty, uint64_t seed, uint8_t challengeMode = 255u);
 
@@ -110,6 +117,8 @@ private:
     };
 
     void resetSessionData();
+    void resetLinkState();
+    void beginReconnect();
     bool sendPacketRaw(const NetEndpoint& dest, const std::vector<uint8_t>& packet, bool allowDrop = true);
     void sendHelloNow();
     void sendWelcomeNow(const NetEndpoint& dest);
@@ -131,6 +140,10 @@ private:
     NetEndpoint peerEndpoint_{};
     uint64_t clientNonce_ = 0;
     uint64_t acceptedClientNonce_ = 0;
+
+    bool resumeEnabled_ = false;
+    uint32_t resumeAttempt_ = 0;
+    float reconnectRemaining_ = 0.0f;
 
     uint8_t lobbyDifficulty_ = 1;
     uint8_t lobbyChallengeMode_ = 1;

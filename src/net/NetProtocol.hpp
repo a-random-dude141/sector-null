@@ -8,11 +8,13 @@
 namespace horror {
 
 inline constexpr uint32_t NET_PROTOCOL_MAGIC = 0x534E4332u; // "SNC2"
-inline constexpr uint8_t NET_PROTOCOL_VERSION = 3;
+inline constexpr uint8_t NET_PROTOCOL_VERSION = 4;
 inline constexpr uint16_t DEFAULT_COOP_PORT = 7777;
 inline constexpr uint16_t DEFAULT_LAN_DISCOVERY_PORT = 7778;
 inline constexpr size_t MAX_PACKET_SIZE = 1400;
 inline constexpr size_t MAX_UDP_BUFFER_SIZE = 4096;
+// How long a lost in-match player may reconnect (server reservation and client retry window).
+inline constexpr float RECONNECT_GRACE_SEC = 60.0f;
 
 enum class PacketType : uint8_t {
     Hello = 1,
@@ -39,6 +41,8 @@ inline constexpr uint16_t INPUT_GLOWSTICK_PRESSED  = 1u << 5;
 inline constexpr uint16_t INPUT_RADIO_PING_PRESSED = 1u << 6;
 inline constexpr uint16_t INPUT_WALKIE_HELD        = 1u << 7;
 inline constexpr uint16_t INPUT_LOCKER_TOGGLE      = 1u << 8;
+inline constexpr uint16_t INPUT_DECOY_PRESSED      = 1u << 9;
+inline constexpr uint16_t INPUT_FLASHBANG_PRESSED  = 1u << 10;
 
 // NetPlayerState flag bits
 inline constexpr uint16_t PFLAG_FLASHLIGHT      = 1u << 0;
@@ -60,6 +64,11 @@ inline constexpr uint8_t CFLAG_SOLO_ACTIVE = 1u << 4;
 // NetGlowstickState flag bits
 inline constexpr uint8_t GFLAG_SETTLED    = 1u << 0;
 inline constexpr uint8_t GFLAG_FAKE_MIMIC = 1u << 1;
+inline constexpr uint8_t GFLAG_DECOY      = 1u << 2; // thrown noise decoy
+inline constexpr uint8_t GFLAG_FLASHBANG  = 1u << 3; // thrown flashbang
+
+// NetDoorState::state high bit: door jammed by a random event
+inline constexpr uint8_t DOOR_STATE_JAMMED_BIT = 0x80u;
 
 // NetMonsterState flag bits
 inline constexpr uint8_t MFLAG_ACTIVE           = 1u << 0;
@@ -73,6 +82,8 @@ inline constexpr uint8_t VFLAG_CLIP_CANDIDATE = 1u << 1;
 struct NetHello {
     uint64_t clientNonce = 0;
     std::string callsign;
+    // 0 = fresh connect; >0 = resume, incremented once per reconnect cycle (not per retransmit).
+    uint32_t resumeAttempt = 0;
 };
 
 struct NetWelcome {
@@ -114,6 +125,8 @@ struct NetPlayerState {
     float fearLevel = 0.0f;
     int16_t glowsticks = 0;
     int16_t activeLockerId = -1;
+    uint8_t decoys = 0;
+    uint8_t flashbangs = 0;
 };
 
 struct NetDoorState {
@@ -174,6 +187,12 @@ struct NetWorldSnapshot {
     std::vector<uint8_t> pickupCollectedBits;
     std::vector<NetGlowstickState> glowsticks;
     std::vector<NetMonsterState> monsters;
+    // Random event (RandomEventType, SectorId, seconds left, siren position)
+    uint8_t eventType = 0;
+    uint8_t eventSector = 0;
+    float eventRemaining = 0.0f;
+    float eventX = 0.0f;
+    float eventZ = 0.0f;
 };
 
 enum class NetReliableEventType : uint8_t {

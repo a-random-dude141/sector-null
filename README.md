@@ -21,6 +21,9 @@ Ein eigenständiges **First-Person Survival-Horror-Spiel** in C++20 im Retro-PS1
 - **Einzelspieler-Archetypen (100 % erhalten):**
   - **Sentinel (`UNIT-01`):** Reagiert stark auf Sicht und aktive Taschenlampe, verfolgt per A\*-Pathfinding und bricht verschlossene Türen auf.
   - **Listener (`SUBJECT-04`):** Nahezu blind, aber extrem geräuschempfindlich – Sprinten, zugeschlagene Türen und laute Stimmen locken ihn an.
+- **Wurfgeräte:** **Geräuschköder** (piept ca. 6 s und lockt Jäger an, vor allem den Listener) und **Blendgranate** (betäubt Monster in ~7 m Sichtweite für 3,5 s, den Listener halb so lange – und blendet auch dich, wenn du hinsiehst). Maximal je 3; nicht aus dem Spind oder am Boden.
+- **Der STARRER (`UNIT-13`):** Bewegt sich nur, solange ihn niemand ansieht (im Co-op reicht der Blick eines Spielers). Ab Kartengröße `MITTEL` und nicht auf `LEICHT`; erwacht mit der ersten Eskalationswelle. Zu langes Anstarren oder eine Blendgranate vertreibt ihn.
+- **Zufallsereignisse:** Frühestens nach 75 s: Stromausfall in einem Sektor, Sirenenalarm (lockt Monster an) oder kurz blockierte Türen – mit Warnmeldung; auf `NIGHTMARE` häufiger, auf `LEICHT` seltener.
 - **Spuren in der Anlage (Optionale Umgebungs-Fragmente & Easter Eggs):** Wer zwischen den Sektoren genau hinsieht – und in ruhigen Korridoren genau hinhört – entdeckt vereinzelte Hinterlassenschaften früherer Schichten. Komplett optional, ohne Spielunterbrechung und ohne Zwang zum Lesen.
 - **PS1-/VHS-Renderer:** OpenGL 3.3 Core Pipeline mit Taschenlampen-Shadow-Map, 2. Co-op-Spotlight, Low-Res-Render-Target, Bayer-Dithering, optionalem PS1-Vertex-Snapping und dynamischer VHS-Verzerrung.
 - **3D-Spatial-Audio:** OpenAL Soft mit EFX-Bunkerhall und vollständig eingebauter prozeduraler Sound-Synthese (optional überschreibbar durch eigene `.wav`-Dateien).
@@ -154,25 +157,49 @@ Starte den Dedicated Server und zwei Spiel-Clients in separaten Terminals:
 
 > **Hinweis zum Live-Pause-Menü:** Im Co-op pausiert `Esc` die Spielwelt **nicht** – die Monster bewegen sich weiter! Du kannst live Mikrofon-Mute, Mic-Schwelle, Voice-Lautstärke, Maus-Empfindlichkeit und Grafik-Optionen anpassen oder die Verbindung sauber trennen. Nach Spielende können beide Spieler direkt über **`ZURÜCK ZUR LOBBY`** in die Server-Lobby zurückkehren.
 
+### 5. Wiederverbinden bei Verbindungsabbruch
+Bricht die Verbindung während eines Matches ab, versucht der Client **60 Sekunden** lang automatisch, sie wiederherzustellen (Anzeige `VERBINDUNG VERLOREN – VERBINDE NEU`, `Esc` bzw. Menü bricht ab). Der Server hält den Platz solange frei; nach der Rückkehr geht es mit demselben Spieler, Stand und Seed weiter. Ist gerade niemand verbunden, pausiert die Simulation. Ist das Match inzwischen beendet, landet man wieder in der Lobby.
+
+**Einschränkung:** Das funktioniert nur bei Verbindungsverlust, **nicht** nach dem Schließen des Spiels, da das Wiedereintritts-Token nur im Arbeitsspeicher liegt. Ein bewusstes Trennen über das Menü gibt den Platz sofort frei.
+
 ---
 
 ## Steuerung
 
-| Taste / Eingabe | Aktion |
-|---|---|
-| `W A S D` | Bewegen |
-| `Maus` | Umsehen |
-| `Shift` | Sprinten (verbraucht Ausdauer, sehr laut) |
-| `Strg` / `C` | Ducken / Schleichen (leise gegen Listener, geringere Sichtbarkeit) |
-| `F` | Taschenlampe Ein / Aus |
-| `G` | Knicklicht werfen (Spieler 1: Neon-Grün, Spieler 2: Warm-Amber) |
-| `E` (drücken) | Interagieren (Türen, Spinde, Energiekerne & Items, Ausgang, optionale Spuren) |
-| `E` (halten, Co-op) | Partner wiederbeleben (4 s), Doppel-Konsole aktivieren oder Solo-Notfall-Override (6 s) |
-| `V` (halten, Co-op) | Walkie-Talkie (bunkerweiter Funk mit Rauschen – hörbar für Jäger!) |
-| `Q` (Co-op) | Digitaler Funk-Ping (sendet Sektor-Signal ans Team – auch ohne Mikrofon) |
-| `M` (Co-op) | Mikrofon Stumm / Aktiv umschalten |
-| `Esc` | Pause- & Einstellungsmenü (im Co-op live ohne Spielstopp) |
-| `F3` | Debug-Overlay (FPS, Seed, Slot/Ping/Net-Stats, Monster/Mimic-Zustände, Debug-Karte) |
+| Tastatur / Maus | Gamepad (Standard) | Aktion |
+|---|---|---|
+| `W A S D` | Linker Stick / D-Pad | Bewegen |
+| `Maus` | Rechter Stick | Umsehen |
+| `Shift` | `LT` | Sprinten (verbraucht Ausdauer, sehr laut) |
+| `Strg` / `C` | `B` | Ducken / Schleichen (leise gegen Listener, geringere Sichtbarkeit) |
+| `E` (drücken) | `A` | Interagieren (Türen, Spinde, Energiekerne & Items, Ausgang, optionale Spuren) |
+| `E` (halten, Co-op) | `A` (halten) | Partner wiederbeleben (4 s), Doppel-Konsole aktivieren oder Solo-Notfall-Override (6 s) |
+| `F` | `Y` | Taschenlampe Ein / Aus |
+| `G` | `X` | Knicklicht werfen (Spieler 1: Neon-Grün, Spieler 2: Warm-Amber) |
+| `X` | `R3` | Geräuschköder werfen |
+| `T` | `RT` | Blendgranate werfen |
+| `V` (halten, Co-op) | `LB` | Walkie-Talkie (bunkerweiter Funk mit Rauschen – hörbar für Jäger!) |
+| `Q` (Co-op) | `RB` | Digitaler Funk-Ping (sendet Sektor-Signal ans Team – auch ohne Mikrofon) |
+| `M` (Co-op) | `BACK` | Mikrofon Stumm / Aktiv umschalten |
+| `Esc` | `START` | Pause- & Einstellungsmenü (im Co-op live ohne Spielstopp) |
+| `F3` | – | Debug-Overlay (FPS, Seed, Slot/Ping/Net-Stats, Monster/Mimic-Zustände, Debug-Karte) |
+
+### Tastenbelegung ändern
+Hauptmenü oder Pause-Menü -> **`STEUERUNG`**: Aktion anklicken, dann die neue Taste bzw. den Gamepad-Knopf drücken (`Esc` / `START` bricht ab). Eine bereits belegte Eingabe wird getauscht; Tasten ersetzen die primäre Belegung. `Esc`, `F3` und `START` sind fest. Dort liegen auch **Gamepad-Empfindlichkeit**, **Y-Achse invertieren** und **`STANDARD WIEDERHERSTELLEN`**. Hinweise im HUD zeigen die belegte Taste bzw. – nach Gamepad-Nutzung – den Gamepad-Knopf.
+
+### Gamepad
+Gamepads werden über SDL3 erkannt und können im laufenden Spiel an- und abgesteckt werden (Trennen pausiert den Einzelspieler). In Menüs bewegen linker Stick / D-Pad einen sichtbaren Cursor, `A` klickt, `B` geht zurück; sobald die Maus bewegt wird, übernimmt sie wieder. Eine Server-Adresse kann nicht per Gamepad eingetippt werden (LAN-Liste bzw. zuletzt genutzte Adresse verwenden).
+
+---
+
+## Gespeicherte Daten & Statistik
+
+Unter `$XDG_CONFIG_HOME/sector-null/` bzw. `~/.config/sector-null/`:
+
+- `settings.cfg` – Einstellungen, Tastenbelegung, zuletzt genutzte Server-Adresse und Rufname (`--join` wird nicht gespeichert)
+- `records.txt` – Runs, Fluchten, Tode und Bestzeiten je Kartengröße × Modus × Einzelspieler/Co-op (Hauptmenü -> **`STATISTIK`**)
+
+Gezählt werden nur beendete Runs (Flucht oder Tod). Fehlende oder beschädigte Werte fallen auf den Standard zurück. Die Smoke-Tests lesen und schreiben diese Dateien nicht.
 
 ---
 

@@ -44,6 +44,8 @@ struct PlayerInput {
     bool interactHeld = false;
     bool radioPingPressed = false;
     bool walkieTalkieHeld = false;
+    bool decoyPressed = false;      // throw noise decoy
+    bool flashbangPressed = false;  // throw flashbang
     float voiceLevel = 0.0f;
 };
 
@@ -118,6 +120,8 @@ public:
 
     void addBattery(float percent);
     void addGlowsticks(int count);
+    // Throwable inventory, clamped to 0..MAX_THROWABLES_PER_TYPE.
+    void setThrowables(int decoys, int flashbangs) noexcept;
 
     // Snag-free circle-vs-AABB collision solver against walls and closed doors.
     static glm::vec3 resolveCircleCollision(const glm::vec3& position,
@@ -165,6 +169,8 @@ public:
     const BalanceProfile& balanceProfile() const noexcept { return balance_; }
 
     int glowsticks() const noexcept { return glowsticks_; }
+    int decoys() const noexcept { return decoys_; }
+    int flashbangs() const noexcept { return flashbangs_; }
 
     bool inLocker() const noexcept { return inLocker_; }
     int activeLockerId() const noexcept { return activeLockerId_; }
@@ -232,6 +238,8 @@ private:
     float flickerClock_ = 0.0f;
 
     int glowsticks_ = 10;
+    int decoys_ = 1;
+    int flashbangs_ = 0;
 
     bool inLocker_ = false;
     int activeLockerId_ = -1;

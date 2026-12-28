@@ -54,6 +54,9 @@ public:
             case NoiseType::WalkieTalkie:      return 14.0f;
             case NoiseType::RadioPing:         return 11.0f;
             case NoiseType::SoloOverrideAlarm: return 28.0f;
+            case NoiseType::DecoyBeep:         return 26.0f;
+            case NoiseType::FlashbangBang:     return 30.0f;
+            case NoiseType::AlarmSiren:        return 28.0f;
         }
         return 7.5f;
     }
@@ -72,6 +75,9 @@ public:
             case NoiseType::WalkieTalkie:      return 0.65f;
             case NoiseType::RadioPing:         return 0.55f;
             case NoiseType::SoloOverrideAlarm: return 1.00f;
+            case NoiseType::DecoyBeep:         return 0.95f;
+            case NoiseType::FlashbangBang:     return 1.00f;
+            case NoiseType::AlarmSiren:        return 0.95f;
         }
         return 0.42f;
     }

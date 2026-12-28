@@ -43,6 +43,8 @@ enum class SoundId : uint32_t {
     VaultOpen,
     LoreTapeStatic,
     LoreDistantMorse,
+    FlashbangBang,
+    StoneScrape,
     Count
 };
 

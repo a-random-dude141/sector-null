@@ -197,6 +197,9 @@ bool WorldInteractables::toggleDoor(int doorId,
     if (door == nullptr) {
         return false;
     }
+    if (door->jamTimer > 0.0f && door->state == DoorState::Closed) {
+        return false;
+    }
     // Locked Supply Vault doors cannot be manually toggled until unlocked by Dual Console!
     if (door->isVaultDoor && !door->vaultUnlocked) {
         return false;
@@ -368,6 +371,20 @@ uint16_t WorldInteractables::dropGlowstick(const glm::vec3& origin,
     return assignedId;
 }
 
+void WorldInteractables::throwProjectile(const glm::vec3& origin,
+                                         const glm::vec3& initialVel,
+                                         ProjectileKind kind,
+                                         uint8_t ownerId,
+                                         std::vector<SoundEvent>& soundEvents) {
+    NoiseBus silent;
+    std::vector<SoundEvent> ignored;
+    const glm::vec3 color = (kind == ProjectileKind::Decoy) ? glm::vec3(1.0f, 0.36f, 0.10f)
+                                                            : glm::vec3(0.75f, 0.80f, 0.90f);
+    dropGlowstick(origin, initialVel, color, ownerId, false, silent, ignored, false, false);
+    glowsticks_.back().kind = kind;
+    soundEvents.push_back(makeSound3D(SoundId::UiClick, origin, 0.60f, 0.70f, 2.0f, 14.0f));
+}
+
 bool WorldInteractables::collectPickup(int pickupId, ItemType& outType) {
     if (pickupId < 0 || static_cast<std::size_t>(pickupId) >= pickups_.size()) {
         return false;
@@ -402,6 +419,7 @@ void WorldInteractables::update(float dt,
 
     // 1. Animate doors and decay abandoned monster force progress
     for (auto& door : doors_) {
+        door.jamTimer = std::max(0.0f, door.jamTimer - dt);
         if (door.state == DoorState::Opening) {
             door.openAmount = std::min(1.0f, door.openAmount + kDoorNormalSpeed * dt);
             if (door.openAmount >= 1.0f) {
@@ -615,6 +633,12 @@ InteractTarget WorldInteractables::findBestInteractTargetCoop(const glm::vec3& p
             case ItemType::GlowstickPack:
                 prompt = "[E] KNICKLICHT-PACK NEHMEN (+3)";
                 break;
+            case ItemType::NoiseDecoy:
+                prompt = "[E] GERÄUSCHKÖDER NEHMEN";
+                break;
+            case ItemType::Flashbang:
+                prompt = "[E] BLENDGRANATE NEHMEN";
+                break;
         }
         consider(InteractType::Pickup, pickup.id, pos, 0.35f, 0.48f, false, prompt);
     }
@@ -625,6 +649,8 @@ InteractTarget WorldInteractables::findBestInteractTargetCoop(const glm::vec3& p
         std::string prompt;
         if (door.isVaultDoor && !door.vaultUnlocked) {
             prompt = "TRESOR GESPERRT (DOPPEL-KONSOLE)";
+        } else if (door.jamTimer > 0.0f && door.state == DoorState::Closed) {
+            prompt = "TÜR BLOCKIERT – KURZ WARTEN";
         } else {
             const bool isOpeningOrOpen = (door.state == DoorState::Open || door.state == DoorState::Opening);
             prompt = isOpeningOrOpen ? "[E] TÜR SCHLIESSEN" : "[E] TÜR ÖFFNEN";

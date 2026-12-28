@@ -1,7 +1,9 @@
 #pragma once
 
+#include "app/GamepadInput.hpp"
 #include "audio/AudioEngine.hpp"
 #include "audio/VoiceChat.hpp"
+#include "core/RunRecords.hpp"
 #include "core/Settings.hpp"
 #include "core/Types.hpp"
 #include "gameplay/GameSession.hpp"
@@ -14,6 +16,7 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -31,6 +34,7 @@ struct ApplicationConfig {
     bool autoJoin = false;
     std::string joinAddress = "127.0.0.1:7777";
     std::string captureDir;
+    std::string configDir; // settings/records directory; empty = user's config directory
     int windowWidth = 1280;
     int windowHeight = 720;
 };
@@ -85,6 +89,7 @@ private:
     void tickCoopClient(float dt, const PlayerInput& localInput);
     void processVoiceTick(float dt, bool walkieHeld);
     void handlePeerDisconnectIfNeeded();
+    void holdCoopClientForReconnect(float dt);
 
     void applyWorldSnapshotOnClient(const NetWorldSnapshot& snap,
                                     GameSession& targetSession,
@@ -103,6 +108,22 @@ private:
     void syncRelativeMouseMode();
     void syncTextInputMode();
     void refreshWindowSizes();
+
+    // AppPersistence.cpp
+    void loadPersistentData(const ApplicationConfig& config);
+    void savePersistentDataIfChanged();
+    std::string persistableSettings() const;
+    void beginRecordedRun();
+    void observeRunOutcome(); // records a finished run exactly once
+
+    // AppInput.cpp
+    void pauseFromInput();
+    void triggerAction(InputAction action);
+    bool isActionHeld(InputAction action) const;
+    void handleGamepadEvent(const SDL_Event& event);
+    void updateGamepad(float frameDt);
+    void sendMenuKey(SDL_Scancode scancode);
+    void sendCursorEvent(SDL_EventType type);
 
     void renderCurrentFrame(float renderDt);
     bool captureFramebufferBmp(const std::string& filePath) const;
@@ -138,6 +159,26 @@ private:
     bool pendingFlashlight_ = false;
     bool pendingGlowstick_ = false;
     bool pendingRadioPing_ = false;
+    bool pendingDecoy_ = false;
+    bool pendingFlashbang_ = false;
+
+    // Gamepad and its virtual menu cursor (viewport pixels)
+    GamepadInput pad_{};
+    bool gamepadActive_ = false; // last used device
+    float cursorX_ = 0.0f;
+    float cursorY_ = 0.0f;
+
+    // Persistence & run records
+    RunRecords records_{};
+    RunOutcomeTracker runTracker_{};
+    std::filesystem::path settingsPath_;
+    std::filesystem::path recordsPath_;
+    std::string savedSettingsText_;
+    std::string savedJoinAddress_;
+    float saveDebounce_ = 0.0f;
+    bool persist_ = false;
+    bool saveWarned_ = false;
+    bool recordsSaveFailed_ = false;
 
     // Dedicated-Server Co-op lobby & networking state
     bool inCoopLobby_ = false;
@@ -165,6 +206,8 @@ private:
     float clientInputSendAccum_ = 0.0f;
     uint16_t netPendingClientInputFlags_ = 0;
 
+    bool awaitingResync_ = false;          // Link lost mid-match; waiting for the server's StartRun.
+    bool restoreViewFromSnapshot_ = false; // First snapshot after a resume restores position and view.
     bool hasRemoteInterp_ = false;
     glm::vec3 interpRemotePos_{0.0f};
     float interpRemoteYaw_ = 0.0f;

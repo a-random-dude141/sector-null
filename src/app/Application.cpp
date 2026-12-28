@@ -73,6 +73,7 @@ MonsterState clampMonsterState(uint8_t raw) noexcept {
 MonsterType clampMonsterType(uint8_t raw) noexcept {
     if (raw == 1u) return MonsterType::Listener;
     if (raw == 2u) return MonsterType::Mimic;
+    if (raw == 3u) return MonsterType::Watcher;
     return MonsterType::Sentinel;
 }
 
@@ -105,6 +106,11 @@ bool Application::init(const ApplicationConfig& config) {
     }
     const char* videoDrv = SDL_GetCurrentVideoDriver();
     LOG_INFO("SDL", "Video-Treiber aktiv: " << (videoDrv != nullptr ? videoDrv : "(unbekannt)"));
+
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+        LOG_WARN("INPUT", "Gamepad-Unterstützung nicht verfügbar: " << SDL_GetError());
+    }
+    loadPersistentData(config);
 
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
@@ -157,6 +163,8 @@ bool Application::init(const ApplicationConfig& config) {
     }
 
     refreshWindowSizes();
+    cursorX_ = 0.5f * static_cast<float>(pixelW_);
+    cursorY_ = 0.5f * static_cast<float>(pixelH_);
     LOG_INFO("APP", "Fenster=" << windowW_ << "x" << windowH_ << ", Pixel=" << pixelW_ << "x" << pixelH_);
 
     Logger::setBreadcrumb("Application::init -> Renderer::init");
@@ -197,7 +205,8 @@ bool Application::init(const ApplicationConfig& config) {
     coopChallengeMode_ = config.initialChallengeMode;
     coopSeed_ = config.hasCustomSeed ? config.initialSeed : 0ULL;
     coopAutoRandomSeed_ = !config.hasCustomSeed;
-    coopJoinAddress_ = config.joinAddress.empty() ? settings_.lastJoinAddress : config.joinAddress;
+    coopJoinAddress_ = (config.autoJoin && !config.joinAddress.empty()) ? config.joinAddress
+                                                                       : settings_.lastJoinAddress;
     settings_.lastJoinAddress = coopJoinAddress_;
 
     ui_.setTitleSelection(config.initialDifficulty, config.initialSeed, config.initialChallengeMode);
@@ -217,6 +226,12 @@ bool Application::init(const ApplicationConfig& config) {
 }
 
 void Application::shutdown() {
+    savePersistentDataIfChanged();
+    persist_ = false;
+    pad_.close();
+    cursorX_ = 0.0f;
+    cursorY_ = 0.0f;
+    gamepadActive_ = false;
     stopCoopNetworking(true);
     voiceChat_.shutdown();
     destroyAudioLoops();
@@ -385,12 +400,14 @@ void Application::updateAudioBridge(float dt) {
 
 void Application::startNewRun(uint64_t seed, Difficulty difficulty, ChallengeMode challengeMode) {
     Logger::setBreadcrumb("Application::startNewRun");
+    observeRunOutcome();
     LOG_INFO("GAME", "Starte Einzelspieler-Run: karte=" << difficultyName(difficulty)
              << ", modus=" << challengeModeName(challengeMode) << ", seed=" << seed);
     stopCoopNetworking(true);
     inCoopLobby_ = false;
     audio_.stopAllOneShots();
     session_.startNewRun(seed, difficulty, challengeMode);
+    beginRecordedRun();
     ui_.setTitleSelection(difficulty, seed, challengeMode);
     renderer_.rebuildLevelGeometry(session_.map());
     LOG_INFO("GAME", "Bunker gebaut: " << session_.map().width << "x" << session_.map().height
@@ -404,6 +421,8 @@ void Application::startNewRun(uint64_t seed, Difficulty difficulty, ChallengeMod
 
 void Application::startCoopClientRun(uint64_t seed, Difficulty difficulty, ChallengeMode challengeMode) {
     Logger::setBreadcrumb("Application::startCoopClientRun");
+    observeRunOutcome();
+    const bool resumed = awaitingResync_; // cleared by resetCoopRuntimeSync() below
     coopSeed_ = seed;
     coopDifficulty_ = difficulty;
     coopChallengeMode_ = challengeMode;
@@ -414,6 +433,7 @@ void Application::startCoopClientRun(uint64_t seed, Difficulty difficulty, Chall
     audio_.stopAllOneShots();
     voiceChat_.clearMimicClips();
     resetCoopRuntimeSync();
+    peer_.setResumeEnabled(true);
 
     const int assignedSlot = (peer_.assignedPlayerId() == 0) ? 0 : 1;
     LOG_INFO("COOP", "Starte Co-op Match: slot=" << assignedSlot
@@ -421,6 +441,9 @@ void Application::startCoopClientRun(uint64_t seed, Difficulty difficulty, Chall
              << ", modus=" << challengeModeName(challengeMode)
              << ", seed=" << seed);
     session_.startCoopRun(seed, difficulty, GameMode::CoopClient, assignedSlot, challengeMode);
+    if (!resumed) {
+        beginRecordedRun(); // a resumed match is still the same run: never record it twice
+    }
     renderer_.rebuildLevelGeometry(session_.map());
     LOG_INFO("COOP", "Co-op Mega-Bunker gebaut: " << session_.map().width << "x" << session_.map().height
              << ", Kerne=" << session_.coresRequired()
@@ -434,8 +457,10 @@ void Application::startCoopClientRun(uint64_t seed, Difficulty difficulty, Chall
 }
 
 void Application::enterTitleShowcase(uint64_t seed, ChallengeMode challengeMode) {
+    observeRunOutcome();
     audio_.stopAllOneShots();
     session_.startTitleShowcase(seed, challengeMode);
+    observeRunOutcome(); // Title disarms: leaving mid-run counts as nothing
     renderer_.rebuildLevelGeometry(session_.map());
     clearPendingInputs();
     syncRelativeMouseMode();
@@ -582,6 +607,8 @@ void Application::clearPendingInputs() noexcept {
     pendingFlashlight_ = false;
     pendingGlowstick_ = false;
     pendingRadioPing_ = false;
+    pendingDecoy_ = false;
+    pendingFlashbang_ = false;
 }
 
 void Application::resetCoopRuntimeSync() noexcept {
@@ -591,6 +618,8 @@ void Application::resetCoopRuntimeSync() noexcept {
     receivedRadioPing_ = false;
     clientInputSendAccum_ = 0.0f;
     netPendingClientInputFlags_ = 0;
+    awaitingResync_ = false;
+    restoreViewFromSnapshot_ = false;
     hasRemoteInterp_ = false;
     interpRemotePos_ = glm::vec3(0.0f);
     interpRemoteYaw_ = 0.0f;
@@ -610,6 +639,11 @@ void Application::syncRelativeMouseMode() {
         relativeMouseActive_ = wantRelative;
         pendingMouseDx_ = 0.0f;
         pendingMouseDy_ = 0.0f;
+        if (wantRelative) {
+            pad_.suppressHeld(); // e.g. the button that clicked "FORTSETZEN"
+            cursorX_ = 0.5f * static_cast<float>(pixelW_);
+            cursorY_ = 0.5f * static_cast<float>(pixelH_);
+        }
     }
 }
 
@@ -678,6 +712,9 @@ void Application::handleUiAction(const UiAction& action) {
     switch (action.type) {
         case UiActionType::None:
             if (!action.joinAddress.empty()) {
+                if (action.joinAddress != coopJoinAddress_) {
+                    savedJoinAddress_ = action.joinAddress; // edited by the user
+                }
                 coopJoinAddress_ = action.joinAddress;
                 settings_.lastJoinAddress = action.joinAddress;
             }
@@ -726,6 +763,7 @@ void Application::handleUiAction(const UiAction& action) {
             break;
 
         case UiActionType::ClientConnect:
+            savedJoinAddress_ = action.joinAddress;
             startClientConnecting(action.joinAddress);
             break;
 
@@ -803,6 +841,22 @@ void Application::pollEvents() {
             continue;
         }
 
+        if (GamepadInput::isGamepadEvent(event)) {
+            handleGamepadEvent(event);
+            continue;
+        }
+
+        if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+            pad_.releaseAll();
+        }
+
+        // Keyboard or real mouse use takes over from the gamepad
+        if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+            (event.type == SDL_EVENT_MOUSE_MOTION &&
+             std::abs(event.motion.xrel) + std::abs(event.motion.yrel) > 1.0f)) {
+            gamepadActive_ = false;
+        }
+
         if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && session_.state() == GameState::Playing) {
             session_.setState(GameState::Paused);
             clearPendingInputs();
@@ -814,6 +868,7 @@ void Application::pollEvents() {
         if (event.type == SDL_EVENT_KEY_DOWN &&
             !event.key.repeat &&
             event.key.scancode == SDL_SCANCODE_F3 &&
+            !ui_.isCapturingBinding() &&
             (session_.state() == GameState::Playing || session_.state() == GameState::Paused)) {
             settings_.showDebugOverlay = !settings_.showDebugOverlay;
             audio_.play2D(SoundId::UiClick, 0.55f, settings_.showDebugOverlay ? 1.15f : 0.85f);
@@ -824,36 +879,10 @@ void Application::pollEvents() {
 
         if (state == GameState::Playing) {
             if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-                switch (event.key.scancode) {
-                    case SDL_SCANCODE_ESCAPE:
-                        session_.setState(GameState::Paused);
-                        clearPendingInputs();
-                        syncRelativeMouseMode();
-                        audio_.play2D(SoundId::UiClick, 0.70f, 0.92f);
-                        break;
-                    case SDL_SCANCODE_E:
-                        pendingInteract_ = true;
-                        break;
-                    case SDL_SCANCODE_F:
-                        pendingFlashlight_ = true;
-                        break;
-                    case SDL_SCANCODE_G:
-                        pendingGlowstick_ = true;
-                        break;
-                    case SDL_SCANCODE_Q:
-                        if (session_.isCoop()) {
-                            pendingRadioPing_ = true;
-                        }
-                        break;
-                    case SDL_SCANCODE_M:
-                        if (session_.isCoop()) {
-                            settings_.micMuted = !settings_.micMuted;
-                            voiceChat_.setMicMuted(settings_.micMuted);
-                            audio_.play2D(SoundId::RadioClickOn, 0.50f, settings_.micMuted ? 0.78f : 1.18f);
-                        }
-                        break;
-                    default:
-                        break;
+                if (event.key.scancode == SDL_SCANCODE_ESCAPE) {
+                    pauseFromInput();
+                } else {
+                    triggerAction(settings_.bindings.actionForKey(static_cast<int>(event.key.scancode)));
                 }
             } else if (event.type == SDL_EVENT_MOUSE_MOTION) {
                 pendingMouseDx_ += event.motion.xrel;
@@ -877,18 +906,19 @@ PlayerInput Application::sampleStepInput(bool consumeTransient) {
         return input;
     }
 
-    const bool* keys = SDL_GetKeyboardState(nullptr);
-    if (keys != nullptr) {
-        input.forward = (keys[SDL_SCANCODE_W] ? 1.0f : 0.0f) -
-                        (keys[SDL_SCANCODE_S] ? 1.0f : 0.0f);
-        input.right = (keys[SDL_SCANCODE_D] ? 1.0f : 0.0f) -
-                      (keys[SDL_SCANCODE_A] ? 1.0f : 0.0f);
-        input.sprint = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
-        input.crouch = keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL] || keys[SDL_SCANCODE_C];
-        if (session_.isCoop()) {
-            input.interactHeld = keys[SDL_SCANCODE_E];
-            input.walkieTalkieHeld = keys[SDL_SCANCODE_V];
-        }
+    const auto axis = [&](InputAction positive, InputAction negative) {
+        return (isActionHeld(positive) ? 1.0f : 0.0f) - (isActionHeld(negative) ? 1.0f : 0.0f);
+    };
+    const Stick stick = pad_.leftStick();
+    const Stick move = clampToUnit(axis(InputAction::Right, InputAction::Left) + stick.x,
+                                   axis(InputAction::Forward, InputAction::Back) - stick.y);
+    input.right = move.x;
+    input.forward = move.y;
+    input.sprint = isActionHeld(InputAction::Sprint);
+    input.crouch = isActionHeld(InputAction::Crouch);
+    if (session_.isCoop()) {
+        input.interactHeld = isActionHeld(InputAction::Interact);
+        input.walkieTalkieHeld = isActionHeld(InputAction::Walkie);
     }
 
     if (consumeTransient) {
@@ -898,6 +928,8 @@ PlayerInput Application::sampleStepInput(bool consumeTransient) {
         input.flashlightPressed = pendingFlashlight_;
         input.glowstickPressed = pendingGlowstick_;
         input.radioPingPressed = pendingRadioPing_;
+        input.decoyPressed = pendingDecoy_;
+        input.flashbangPressed = pendingFlashbang_;
         clearPendingInputs();
     }
 
@@ -937,7 +969,8 @@ void Application::handlePeerDisconnectIfNeeded() {
 
     if (session_.isCoop() && nowGone) {
         const std::string msg = (curState == PeerConnectionState::TimedOut)
-            ? "VERBINDUNG ZUM SERVER GETRENNT (TIMEOUT)"
+            ? (awaitingResync_ ? "WIEDERVERBINDUNG FEHLGESCHLAGEN (TIMEOUT)"
+                               : "VERBINDUNG ZUM SERVER GETRENNT (TIMEOUT)")
             : "VERBINDUNG ZUM SERVER GETRENNT";
         disconnectCoopToTitle(msg, true);
         return;
@@ -1002,8 +1035,28 @@ void Application::tickCoopLobby(float dt) {
     handlePeerDisconnectIfNeeded();
 }
 
+void Application::holdCoopClientForReconnect(float dt) {
+    // Drain the microphone silently so no stale audio is sent after the resume.
+    (void)voiceChat_.captureAndEncode(dt, settings_.micThreshold, false, true);
+    for (Player* pl : {&session_.localPlayer(), &session_.remotePlayer()}) {
+        pl->setTalking(false);
+        pl->setWalkieTalkieActive(false);
+    }
+    prevRemoteWalkieActive_ = false;
+    netPendingClientInputFlags_ = 0u;
+
+    const int secs = static_cast<int>(std::ceil(peer_.reconnectSecondsRemaining()));
+    session_.showStatusBanner(
+        peer_.isConnected() ? std::string("VERBUNDEN – SYNCHRONISIERE...")
+                            : "VERBINDUNG VERLOREN – VERBINDE NEU (" + std::to_string(secs) + " s)",
+        1.0f);
+}
+
 void Application::tickCoopClient(float dt, const PlayerInput& localInput) {
     peer_.update(dt);
+    if (peer_.connectionState() == PeerConnectionState::Reconnecting) {
+        awaitingResync_ = true;
+    }
 
     const std::vector<NetReliableEvent> relEvents = peer_.consumeReliableEvents();
     for (const auto& ev : relEvents) {
@@ -1016,10 +1069,21 @@ void Application::tickCoopClient(float dt, const PlayerInput& localInput) {
     NetLobbyState incomingLobby{};
     if (peer_.takeLatestLobbyState(incomingLobby)) {
         applyIncomingLobbyState(incomingLobby);
+        if (awaitingResync_ && !incomingLobby.inMatch) {
+            // The match ended while we were away: the server took us in as a normal lobby join.
+            NetReliableEvent ev{};
+            ev.type = NetReliableEventType::ReturnToLobby;
+            handleClientReliableEvent(ev);
+            coopStatusText_ = "WIEDER VERBUNDEN – MATCH BEENDET";
+        }
     }
 
     handlePeerDisconnectIfNeeded();
     if (!session_.isCoop()) {
+        return;
+    }
+    if (awaitingResync_) {
+        holdCoopClientForReconnect(dt); // No movement, prediction or input until StartRun.
         return;
     }
 
@@ -1056,6 +1120,8 @@ void Application::tickCoopClient(float dt, const PlayerInput& localInput) {
     if (clientLocalInput.flashlightPressed) netPendingClientInputFlags_ |= INPUT_FLASHLIGHT_PRESSED;
     if (clientLocalInput.glowstickPressed)  netPendingClientInputFlags_ |= INPUT_GLOWSTICK_PRESSED;
     if (clientLocalInput.radioPingPressed)  netPendingClientInputFlags_ |= INPUT_RADIO_PING_PRESSED;
+    if (clientLocalInput.decoyPressed)      netPendingClientInputFlags_ |= INPUT_DECOY_PRESSED;
+    if (clientLocalInput.flashbangPressed)  netPendingClientInputFlags_ |= INPUT_FLASHBANG_PRESSED;
 
     // Live Co-op Pause: prediction + animations keep ticking with empty movement input
     if (localPaused) {
@@ -1075,7 +1141,7 @@ void Application::tickCoopClient(float dt, const PlayerInput& localInput) {
     NetWorldSnapshot snap{};
     if (peer_.takeLatestSnapshot(snap)) {
         ++appliedSnapshotsCount_;
-        applyWorldSnapshotOnClient(snap, session_, localPaused, true);
+        applyWorldSnapshotOnClient(snap, session_, localPaused, !restoreViewFromSnapshot_);
     }
 
     // Smoothly interpolate remote partner & monsters between 25 Hz snapshots
@@ -1186,6 +1252,7 @@ void Application::applyWorldSnapshotOnClient(const NetWorldSnapshot& snap,
             (ns.flags & PFLAG_TALKING) != 0u,
             (ns.flags & PFLAG_EXHAUSTED) != 0u,
             false);
+        remotePl.setThrowables(ns.decoys, ns.flashbangs);
         targetSession.setPlayerFearLevel(remoteIdx, ns.fearLevel);
 
         if (remotePl.inLocker()) {
@@ -1239,7 +1306,13 @@ void Application::applyWorldSnapshotOnClient(const NetWorldSnapshot& snap,
             (ns.flags & PFLAG_EXHAUSTED) != 0u,
             true,
             1.25f);
+        localPl.setThrowables(ns.decoys, ns.flashbangs);
         targetSession.setPlayerFearLevel(localIdx, ns.fearLevel);
+        if (restoreViewFromSnapshot_) {
+            localPl.setPosition(serverPos);
+            localPl.setYawPitch(ns.yaw, ns.pitch);
+            restoreViewFromSnapshot_ = false;
+        }
 
         if (localPl.inLocker()) {
             if (LockerRuntime* lk = targetSession.interactables().getLocker(localPl.activeLockerId())) {
@@ -1256,7 +1329,9 @@ void Application::applyWorldSnapshotOnClient(const NetWorldSnapshot& snap,
             continue;
         }
         const DoorState prevState = d->state;
-        const DoorState nextState = clampDoorState(nd.state);
+        const DoorState nextState =
+            clampDoorState(static_cast<uint8_t>(nd.state & ~DOOR_STATE_JAMMED_BIT));
+        d->jamTimer = (nd.state & DOOR_STATE_JAMMED_BIT) != 0u ? 1.0f : 0.0f; // refreshed every snapshot
         d->state = nextState;
         d->openAmount = clamp(nd.openAmount, 0.0f, 1.0f);
         d->forceProgress = clamp(nd.forceProgress, 0.0f, 1.0f);
@@ -1310,6 +1385,12 @@ void Application::applyWorldSnapshotOnClient(const NetWorldSnapshot& snap,
             } else if (pickups[i].type == ItemType::GlowstickPack && distXZ(localPos, pickups[i].worldPos) < 3.2f) {
                 audio_.play2D(SoundId::ItemPickup, 0.85f, 1.15f);
                 targetSession.showStatusBanner("KNICKLICHT-PACK AUFGENOMMEN (+3)", 2.5f);
+            } else if (pickups[i].type == ItemType::NoiseDecoy && distXZ(localPos, pickups[i].worldPos) < 3.2f) {
+                audio_.play2D(SoundId::ItemPickup, 0.85f, 0.95f);
+                targetSession.showStatusBanner("GERÄUSCHKÖDER AUFGENOMMEN", 2.5f);
+            } else if (pickups[i].type == ItemType::Flashbang && distXZ(localPos, pickups[i].worldPos) < 3.2f) {
+                audio_.play2D(SoundId::ItemPickup, 0.85f, 0.90f);
+                targetSession.showStatusBanner("BLENDGRANATE AUFGENOMMEN", 2.5f);
             }
         }
         pickups[i].collected = nowCollected;
@@ -1335,9 +1416,14 @@ void Application::applyWorldSnapshotOnClient(const NetWorldSnapshot& snap,
             g.age = ng.age;
             g.settled = (ng.flags & GFLAG_SETTLED) != 0u;
             g.isFakeMimic = (ng.flags & GFLAG_FAKE_MIMIC) != 0u;
+            if ((ng.flags & GFLAG_DECOY) != 0u) {
+                g.kind = ProjectileKind::Decoy;
+            } else if ((ng.flags & GFLAG_FLASHBANG) != 0u) {
+                g.kind = ProjectileKind::Flashbang;
+            }
             synced.push_back(g);
 
-            if (playLocalAudio && prevIds.find(ng.id) == prevIds.end()) {
+            if (playLocalAudio && g.kind == ProjectileKind::Glowstick && prevIds.find(ng.id) == prevIds.end()) {
                 const float d = distXZ(localPos, g.pos);
                 if (d < 3.0f && !g.isFakeMimic) {
                     audio_.play2D(SoundId::GlowstickSnap, 0.80f, 1.0f);
@@ -1346,8 +1432,26 @@ void Application::applyWorldSnapshotOnClient(const NetWorldSnapshot& snap,
                 }
             }
         }
+        // A flashbang that vanished after its fuse has detonated on the server.
+        for (const auto& old : glows) {
+            if (!playLocalAudio || old.kind != ProjectileKind::Flashbang || old.age < 0.8f ||
+                std::any_of(synced.begin(), synced.end(),
+                            [&old](const GlowstickRuntime& g) { return g.id == old.id; })) {
+                continue;
+            }
+            audio_.play3D(SoundId::FlashbangBang, old.pos, 1.0f, 1.0f, 6.0f, 45.0f, true);
+            targetSession.applyFlashbangGlare(old.pos);
+        }
         glows.swap(synced);
     }
+
+    // 6b. Random event
+    RandomEventState event;
+    event.type = static_cast<RandomEventType>(snap.eventType <= 3u ? snap.eventType : 0u);
+    event.sector = static_cast<SectorId>(snap.eventSector & 3u);
+    event.remaining = snap.eventRemaining;
+    event.pos = glm::vec3(snap.eventX, 2.2f, snap.eventZ);
+    targetSession.syncRandomEvent(event);
 
     // 7. Monsters sync (targets stored for smooth 60 Hz interpolation)
     if (interpMonsters_.size() < targetSession.monsters().monsters().size()) {
@@ -1428,9 +1532,20 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
             ui_.syncServerLobbyConfig(coopDifficulty_, coopSeed_, coopAutoRandomSeed_, coopChallengeMode_);
             break;
 
-        case NetReliableEventType::StartRun:
+        case NetReliableEventType::StartRun: {
+            const bool resumed = awaitingResync_;
+            const bool wasPaused = (session_.state() == GameState::Paused);
             startCoopClientRun(ev.param64, clampDifficulty(ev.subType), clampChallengeMode(ev.modeParam));
+            if (resumed) {
+                restoreViewFromSnapshot_ = true;
+                session_.showStatusBanner("WIEDER VERBUNDEN", 3.5f);
+                if (wasPaused) {
+                    session_.setState(GameState::Paused);
+                    syncRelativeMouseMode();
+                }
+            }
             break;
+        }
 
         case NetReliableEventType::RadioPing: {
             const SectorId sec = static_cast<SectorId>(std::min<uint64_t>(ev.param64, 3ULL));
@@ -1557,6 +1672,8 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
 
         case NetReliableEventType::ReturnToLobby:
             LOG_INFO("COOP", "Server wechselt zurück in die Lobby.");
+            peer_.setResumeEnabled(false);
+            awaitingResync_ = false;
             enterTitleShowcase(ui_.titleSeed(), ui_.titleChallengeMode());
             inCoopLobby_ = true;
             lobbyState_.inMatch = false;
@@ -1657,6 +1774,13 @@ int Application::run() {
             break;
         }
 
+        updateGamepad(frameDt);
+        saveDebounce_ += frameDt;
+        if (saveDebounce_ >= 1.0f) {
+            saveDebounce_ = 0.0f;
+            savePersistentDataIfChanged();
+        }
+
         accumulator += frameDt;
         bool consumedTransient = false;
         int steps = 0;
@@ -1680,6 +1804,8 @@ int Application::run() {
                 Logger::setBreadcrumb("Application::run -> spUpdate");
                 session_.update(FIXED_DT, stepInput, settings_);
             }
+
+            observeRunOutcome();
 
             Logger::setBreadcrumb("Application::run -> uiUpdate");
             ui_.update(FIXED_DT, session_);
@@ -1799,6 +1925,38 @@ int Application::runSmokeTest(const ApplicationConfig& config) {
 
     if (session_.player().glowsticks() != initialGlowsticks - 1) {
         std::cerr << "[SmokeTest] Expected glowstick count to decrement after throwing glowstick.\n";
+        return 1;
+    }
+
+    // 3. Victory, pause, statistics and controls screens (in memory only, no user files)
+    const auto captureScreen = [&](const char* name) {
+        renderCurrentFrame(FIXED_DT);
+        bool ok = checkNoGlErrors(name);
+        if (ok && captureEnabled) {
+            ok = captureFramebufferBmp((std::filesystem::path(config.captureDir) / name).string());
+        }
+        SDL_GL_SwapWindow(window_);
+        return ok;
+    };
+    session_.setState(GameState::Escaped);
+    observeRunOutcome();
+    if (!captureScreen("victory.bmp")) {
+        return 1;
+    }
+    session_.setState(GameState::Paused);
+    if (!captureScreen("pause.bmp")) {
+        return 1;
+    }
+    ui_.openSubScreen(UiSubScreen::Controls);
+    if (!captureScreen("controls.bmp")) {
+        return 1;
+    }
+    enterTitleShowcase(smokeSeed, smokeMode);
+    if (!captureScreen("title_after_run.bmp")) {
+        return 1;
+    }
+    ui_.openSubScreen(UiSubScreen::Stats);
+    if (!captureScreen("stats.bmp")) {
         return 1;
     }
 
@@ -2255,6 +2413,72 @@ int Application::runCoopSmokeTest(const ApplicationConfig& config) {
         SDL_GL_SwapWindow(window_);
     }
 
+    // 9. Throw a decoy through the real client -> server -> snapshot path
+    const auto syncTick = [&](const PlayerInput& input) {
+        tickCoopClient(FIXED_DT, input);
+        partnerPeer.update(FIXED_DT);
+        SDL_Delay(1);
+        server.step(FIXED_DT);
+        SDL_Delay(1);
+    };
+    const auto decoyVisible = [&]() {
+        const auto& items = session_.interactables().glowsticks();
+        return std::any_of(items.begin(), items.end(), [](const GlowstickRuntime& g) {
+            return g.kind == ProjectileKind::Decoy;
+        });
+    };
+    const int decoysBefore = server.session().player(0).decoys();
+    PlayerInput throwIn{};
+    throwIn.decoyPressed = true;
+    syncTick(throwIn);
+    for (int i = 0; i < 40 && !decoyVisible(); ++i) {
+        syncTick(PlayerInput{});
+    }
+    if (!decoyVisible() || server.session().player(0).decoys() != decoysBefore - 1 ||
+        session_.localPlayer().decoys() != decoysBefore - 1) {
+        std::cerr << "[CoopSmokeTest] Decoy throw was not replicated.\n";
+        cleanup();
+        return 1;
+    }
+
+    // 10. Lose the link mid-match, resume the same slot; then again on the end screen (one record only)
+    const auto loseLinkAndResume = [&]() {
+        for (int i = 0; i < 80 && !awaitingResync_; ++i) {
+            tickCoopClient(0.1f, PlayerInput{}); // server is silent: 6 s client timeout
+        }
+        if (!awaitingResync_ || !session_.isCoop()) {
+            return false;
+        }
+        for (int i = 0; i < 120 && (awaitingResync_ || appliedSnapshotsCount_ == 0); ++i) {
+            syncTick(PlayerInput{});
+        }
+        return !awaitingResync_ && appliedSnapshotsCount_ > 0 && session_.isCoop() &&
+               session_.localPlayerIndex() == 0 && session_.seed() == server.session().seed();
+    };
+    server.session().setCoresCollected(2);
+    if (!loseLinkAndResume() || session_.coresCollected() != 2 ||
+        distXZ(session_.localPlayer().position(), server.session().player(0).position()) > 1.0f) {
+        std::cerr << "[CoopSmokeTest] Reconnect into the running match failed.\n";
+        cleanup();
+        return 1;
+    }
+
+    const auto recordedRuns = [&]() { return records_.totals().runs; };
+    const auto runsBefore = recordedRuns();
+    server.session().setState(GameState::Dead);
+    for (int i = 0; i < 60 && session_.state() != GameState::Dead; ++i) {
+        syncTick(PlayerInput{});
+    }
+    observeRunOutcome();
+    const bool resumedAtEnd = loseLinkAndResume();
+    observeRunOutcome();
+    if (!resumedAtEnd || session_.state() != GameState::Dead || recordedRuns() != runsBefore + 1) {
+        std::cerr << "[CoopSmokeTest] End-screen reconnect failed (resumed=" << resumedAtEnd
+                  << ", newRecords=" << (recordedRuns() - runsBefore) << ").\n";
+        cleanup();
+        return 1;
+    }
+
     partnerPeer.disconnect(true);
     stopCoopNetworking(true);
     for (int i = 0; i < 30 && server.connectedPlayers() > 0; ++i) {
@@ -2269,7 +2493,7 @@ int Application::runCoopSmokeTest(const ApplicationConfig& config) {
               << ", loreClues=" << map.loreClues.size()
               << ", Mimic=UNIT-09) + 25 synced ticks (snaps=" << appliedSnapshotsCount_
               << "/" << partnerSnapshotsRecv
-              << ", radioPing=OK, voiceRelay=OK, loreHud=OK), glGetError == GL_NO_ERROR.\n";
+              << ", radioPing=OK, voiceRelay=OK, loreHud=OK, decoy=OK, reconnect=OK), glGetError == GL_NO_ERROR.\n";
     return 0;
 }
 

@@ -17,11 +17,11 @@ bool isSeqNewer(uint32_t incoming, uint32_t current) noexcept {
 }
 
 uint64_t generateNonce() {
+    // The nonce doubles as the resume token, so all 64 bits come from the entropy source.
     std::random_device rd;
     const uint64_t hi = static_cast<uint64_t>(rd());
-    const uint64_t lo = static_cast<uint64_t>(
-        std::chrono::steady_clock::now().time_since_epoch().count());
-    const uint64_t nonce = (hi << 32) ^ (lo * 0x9E3779B97F4A7C15ULL);
+    const uint64_t lo = static_cast<uint64_t>(rd());
+    const uint64_t nonce = (hi << 32) | (lo & 0xFFFFFFFFULL);
     return (nonce != 0ULL) ? nonce : 1ULL;
 }
 
@@ -40,7 +40,15 @@ void CoopPeer::resetSessionData() {
     clientNonce_ = 0;
     acceptedClientNonce_ = 0;
     assignedPlayerId_ = 1;
+    resumeEnabled_ = false;
+    resumeAttempt_ = 0;
+    reconnectRemaining_ = 0.0f;
 
+    resetLinkState();
+    stats_ = NetStats{};
+}
+
+void CoopPeer::resetLinkState() {
     helloRetryTimer_ = 0.0f;
     pingTimer_ = 0.0f;
     timeSinceLastRecv_ = 0.0f;
@@ -68,8 +76,16 @@ void CoopPeer::resetSessionData() {
 
     receivedReliableEvents_.clear();
     receivedVoicePackets_.clear();
+}
 
-    stats_ = NetStats{};
+void CoopPeer::beginReconnect() {
+    resetLinkState();
+    state_ = PeerConnectionState::Reconnecting;
+    ++resumeAttempt_;
+    reconnectRemaining_ = RECONNECT_GRACE_SEC;
+    // Fresh socket (new local port): datagrams of the old link can no longer reach us.
+    socket_.close();
+    socket_.open(0, /*enableBroadcast=*/false, /*reuseAddr=*/true);
 }
 
 bool CoopPeer::startHost(uint16_t port,
@@ -123,7 +139,7 @@ bool CoopPeer::startClient(const std::string& hostAddr,
 
 void CoopPeer::disconnect(bool sendNotice) {
     if (sendNotice &&
-        state_ == PeerConnectionState::Connected &&
+        (state_ == PeerConnectionState::Connected || state_ == PeerConnectionState::Reconnecting) &&
         peerEndpoint_.isValid() &&
         socket_.isOpen()) {
         NetReliableEvent ev{};
@@ -143,6 +159,7 @@ void CoopPeer::disconnect(bool sendNotice) {
     state_ = PeerConnectionState::Disconnected;
     peerEndpoint_ = NetEndpoint{};
     pendingReliables_.clear();
+    resumeEnabled_ = false;
 }
 
 void CoopPeer::updateHostLobbyConfig(uint8_t difficulty, uint64_t seed, uint8_t challengeMode) {
@@ -165,6 +182,18 @@ void CoopPeer::updateHostLobbyConfig(uint8_t difficulty, uint64_t seed, uint8_t 
 
 void CoopPeer::update(float dt) {
     const float safeDt = std::max(0.0f, dt);
+
+    if (state_ == PeerConnectionState::Reconnecting) {
+        reconnectRemaining_ -= safeDt;
+        if (reconnectRemaining_ <= 0.0f) {
+            state_ = PeerConnectionState::TimedOut;
+            return;
+        }
+        if (!socket_.isOpen() &&
+            !socket_.open(0, /*enableBroadcast=*/false, /*reuseAddr=*/true)) {
+            return;
+        }
+    }
 
     if (!socket_.isOpen() ||
         state_ == PeerConnectionState::Disconnected ||
@@ -209,12 +238,25 @@ void CoopPeer::update(float dt) {
         return;
     }
 
+    if (state_ == PeerConnectionState::Reconnecting) {
+        helloRetryTimer_ -= safeDt;
+        if (helloRetryTimer_ <= 0.0f) {
+            sendHelloNow();
+            helloRetryTimer_ = HELLO_RETRY_INTERVAL_SEC;
+        }
+        return;
+    }
+
     // 3. Active connection maintenance: timeout, reliable resends, heartbeat ping.
     if (state_ == PeerConnectionState::Connected) {
         if (!receivedPeerTraffic) {
             timeSinceLastRecv_ += safeDt;
         }
         if (timeSinceLastRecv_ >= CONNECTION_TIMEOUT_SEC) {
+            if (resumeEnabled_ && role_ == PeerRole::Client) {
+                beginReconnect();
+                return;
+            }
             state_ = PeerConnectionState::TimedOut;
             pendingReliables_.clear();
             return;
@@ -374,6 +416,7 @@ void CoopPeer::sendHelloNow() {
     NetHello hello{};
     hello.clientNonce = clientNonce_;
     hello.callsign = localCallsign_;
+    hello.resumeAttempt = resumeAttempt_;
     const std::vector<uint8_t> packet = serializeHello(hello);
     sendPacketRaw(peerEndpoint_, packet, /*allowDrop=*/true);
 }
@@ -454,7 +497,7 @@ bool CoopPeer::handleIncomingPacket(const uint8_t* data, size_t len, const NetEn
         if (!deserializeWelcomePayload(reader, welcome)) {
             return false;
         }
-        if (state_ == PeerConnectionState::Connecting) {
+        if (state_ == PeerConnectionState::Connecting || state_ == PeerConnectionState::Reconnecting) {
             assignedPlayerId_ = (welcome.assignedPlayerId == 0u) ? 0 : 1;
             lobbyDifficulty_ = welcome.difficulty;
             lobbyChallengeMode_ = welcome.challengeMode;

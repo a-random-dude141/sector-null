@@ -97,6 +97,7 @@ uniform vec3 uEmissive;
 uniform vec3 uAmbientColor;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
+uniform vec4 uBlackoutRect; // minX, minZ, maxX, maxZ of a sector without power
 
 uniform bool uFlashlightEnabled;
 uniform vec3 uFlashPos;
@@ -160,6 +161,10 @@ void main() {
 
     // Minimal cold bunker ambient so unlit corridors remain genuinely oppressive.
     vec3 lighting = uAmbientColor * (0.82 + 0.18 * max(N.y, 0.0));
+    if (all(greaterThanEqual(vWorldPos.xz, uBlackoutRect.xy)) &&
+        all(lessThanEqual(vWorldPos.xz, uBlackoutRect.zw))) {
+        lighting *= 0.12;
+    }
 
     // Dynamic Flashlight Spotlight with 3x3 PCF Shadow Map.
     if (uFlashlightEnabled && uFlashIntensity > 0.001) {
@@ -845,6 +850,11 @@ void Renderer::computeCeilingFlickers(const GameSession& session) {
     const bool exitAlarm = session.interactables().exitGate().alarmActive;
     for (std::size_t i = 0; i < lights.size(); ++i) {
         m_ceilingFlickerCache[i] = evalCeilingLightFlicker(lights[i], m_renderTime, exitAlarm);
+        const RandomEventState& event = session.randomEvents().state();
+        if (event.type == RandomEventType::Blackout &&
+            session.map().getSector(worldToTile(lights[i].pos)) == event.sector) {
+            m_ceilingFlickerCache[i] *= 0.04f;
+        }
     }
 }
 
@@ -896,7 +906,8 @@ void Renderer::collectPointLights(const GameSession& session,
                     d - 3.8f
                 });
             }
-        } else if (cm.state == MonsterState::Chase || cm.state == MonsterState::Alert) {
+        } else if (cm.type == MonsterType::Listener &&
+                   (cm.state == MonsterState::Chase || cm.state == MonsterState::Alert)) {
             m_activePointLights.push_back(PointLightData{
                 cm.eyeWorldPos,
                 glm::vec3(0.85f, 0.14f, 0.18f),
@@ -976,6 +987,10 @@ void Renderer::collectPointLights(const GameSession& session,
     // 3. Dropped Glowsticks (Host neon-green, Client warm-amber, unstable flicker on Mimic fakes!).
     for (std::size_t i = 0; i < session.interactables().glowsticks().size(); ++i) {
         const auto& gs = session.interactables().glowsticks()[i];
+        if (gs.kind == ProjectileKind::Flashbang ||
+            (gs.kind == ProjectileKind::Decoy && std::fmod(gs.age, 0.9f) >= 0.2f)) {
+            continue; // gadgets give no steady light; the decoy blinks
+        }
         const glm::vec3 lPos = gs.pos + glm::vec3(0.0f, 0.18f, 0.0f);
         const float d = glm::length(lPos - camPos);
         float shimmer = 0.94f + 0.06f * std::sin(m_renderTime * 5.0f + static_cast<float>(i) * 1.9f);
@@ -1241,6 +1256,25 @@ void Renderer::renderScenePass(const GameSession& session,
     m_sceneShader.setVec3("uFogColor", glm::vec3(0.010f, 0.012f, 0.014f));
     m_sceneShader.setFloat("uFogDensity", balance.fogDensity);
 
+    glm::vec4 blackoutRect(1.0f, 1.0f, -1.0f, -1.0f); // empty
+    const RandomEventState& event = session.randomEvents().state();
+    if (event.type == RandomEventType::Blackout) {
+        const BunkerMap& map = session.map();
+        blackoutRect = glm::vec4(1e9f, 1e9f, -1e9f, -1e9f);
+        for (int gz = 0; gz < map.height; ++gz) {
+            for (int gx = 0; gx < map.width; ++gx) {
+                if (map.getSector(gx, gz) != event.sector) {
+                    continue;
+                }
+                blackoutRect.x = std::min(blackoutRect.x, static_cast<float>(gx) * TILE_SIZE);
+                blackoutRect.y = std::min(blackoutRect.y, static_cast<float>(gz) * TILE_SIZE);
+                blackoutRect.z = std::max(blackoutRect.z, static_cast<float>(gx + 1) * TILE_SIZE);
+                blackoutRect.w = std::max(blackoutRect.w, static_cast<float>(gz + 1) * TILE_SIZE);
+            }
+        }
+    }
+    m_sceneShader.setVec4("uBlackoutRect", blackoutRect);
+
     // Flashlight Spotlight uniforms (warm-amber dim emergency light at 0% battery on Easy / Normal).
     m_sceneShader.setBool("uFlashlightEnabled", flashEnabled);
     m_sceneShader.setVec3("uFlashPos", flashPos);
@@ -1493,6 +1527,20 @@ void Renderer::renderScenePass(const GameSession& session,
         }
     }
 
+    // 6b. Gadget pickups reuse the battery mesh with distinct tints (decoy orange, flashbang steel).
+    for (const auto& p : session.interactables().pickups()) {
+        if (p.collected || (p.type != ItemType::NoiseDecoy && p.type != ItemType::Flashbang)) {
+            continue;
+        }
+        const bool decoy = (p.type == ItemType::NoiseDecoy);
+        glm::mat4 model = glm::translate(glm::mat4(1.0f), p.worldPos + glm::vec3(0.0f, 0.10f, 0.0f));
+        model = glm::rotate(model, m_renderTime * 0.8f + p.bobPhase, glm::vec3(0.0f, 1.0f, 0.0f));
+        model = glm::scale(model, decoy ? glm::vec3(1.5f, 0.8f, 1.5f) : glm::vec3(0.8f, 1.4f, 0.8f));
+        drawLitMesh(m_batteryMesh, TextureId::LockerSide, model,
+                    decoy ? glm::vec3(1.0f, 0.45f, 0.15f) : glm::vec3(0.70f, 0.75f, 0.85f),
+                    decoy ? glm::vec3(0.30f, 0.08f, 0.01f) : glm::vec3(0.08f, 0.10f, 0.14f));
+    }
+
     // 7. Active Dropped Glowsticks resting/bouncing on the bunker floor.
     for (std::size_t i = 0; i < session.interactables().glowsticks().size(); ++i) {
         const auto& gs = session.interactables().glowsticks()[i];
@@ -1510,6 +1558,14 @@ void Renderer::renderScenePass(const GameSession& session,
         glm::mat4 gsModel = glm::translate(glm::mat4(1.0f), glm::vec3(gs.pos.x, restingY, gs.pos.z));
         gsModel = glm::rotate(gsModel, yaw, glm::vec3(0.0f, 1.0f, 0.0f));
         gsModel = glm::rotate(gsModel, pitch, glm::vec3(0.0f, 0.0f, 1.0f));
+        if (gs.kind != ProjectileKind::Glowstick) {
+            const bool blink = gs.kind == ProjectileKind::Decoy && gs.settled &&
+                               std::fmod(gs.age, 0.9f) < 0.2f;
+            drawLitMesh(m_batteryMesh, TextureId::LockerSide,
+                        glm::scale(gsModel, glm::vec3(0.9f)), gs.color,
+                        gs.color * (blink ? 1.6f : 0.12f));
+            continue;
+        }
         drawLitMesh(m_glowstickMesh, TextureId::Glowstick, gsModel,
                     gs.color, gs.color * (1.55f * fakeFlicker));
     }
