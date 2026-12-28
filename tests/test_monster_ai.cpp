@@ -481,7 +481,7 @@ TEST(MonsterAiTest, EscalationCoreCollectionWaveSpawnsAndExitEscape) {
         EXPECT_TRUE(hasSound(session.soundEvents(), SoundId::CorePickup));
 
         if (i + 1 == 2) {
-            EXPECT_EQ(session.monsters().activeCount(), 3)
+            EXPECT_EQ(session.monsters().activeCount(), 4) // +UNIT-13
                 << "Wave 1 hunter should activate at half cores (2/4 on Medium)";
         }
         if (i + 1 < coreIds.size()) {
@@ -509,10 +509,10 @@ TEST(MonsterAiTest, EscalationCoreCollectionWaveSpawnsAndExitEscape) {
     std::vector<SoundEvent> waveSounds;
     largeSession.monsters().onCoreCollected(2, 5, largeSession.player().position(),
                                             largeSession.map(), waveSounds);
-    EXPECT_EQ(largeSession.monsters().activeCount(), 3);
+    EXPECT_EQ(largeSession.monsters().activeCount(), 4); // +UNIT-13
     largeSession.monsters().onCoreCollected(4, 5, largeSession.player().position(),
                                             largeSession.map(), waveSounds);
-    EXPECT_EQ(largeSession.monsters().activeCount(), 4);
+    EXPECT_EQ(largeSession.monsters().activeCount(), 5);
 }
 
 } // namespace

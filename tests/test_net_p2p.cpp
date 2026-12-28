@@ -254,7 +254,7 @@ void expectSnapshotsEquivalent(const NetWorldSnapshot& expected, const NetWorldS
 // =============================================================================
 
 TEST(NetProtocolTest, RoundTripAllPacketTypes) {
-    EXPECT_EQ(NET_PROTOCOL_VERSION, 3u);
+    EXPECT_EQ(NET_PROTOCOL_VERSION, 4u);
 
     // Hello
     {
@@ -1196,7 +1196,7 @@ TEST(VoiceCodecDspTest, VoiceAgcLiftsQuietMicWithoutAmplifyingSilenceOrClippingL
 }
 
 TEST(CoopSoundSynthTest, All35SoundIdsIncludingCoopAndLoreSoundsSynthesizeCleanly) {
-    ASSERT_EQ(SOUND_COUNT, 35u);
+    ASSERT_EQ(SOUND_COUNT, 37u);
 
     const std::array<SoundId, 9> coopIds = {
         SoundId::RadioClickOn,

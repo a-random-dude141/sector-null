@@ -786,6 +786,52 @@ std::vector<MonsterVisualPart> buildMimicRevealedParts(const MonsterPoseParams& 
     return parts;
 }
 
+// Helper for building the Watcher ("UNIT-13"): pale eyeless statue with over-long arms.
+std::vector<MonsterVisualPart> buildWatcherParts(const MonsterPoseParams& pose,
+                                                 glm::vec3* outEyeLocalPos) {
+    std::vector<MonsterVisualPart> parts;
+    parts.reserve(16);
+
+    const TextureId stone = TextureId::FloorConcrete;
+    const glm::vec3 pale(1.55f, 1.52f, 1.45f);
+    const glm::vec3 shade(0.95f, 0.94f, 0.92f);
+    const glm::vec3 hollow(0.02f, 0.02f, 0.02f);
+
+    const float lunge = pose.isJumpscare ? clamp(pose.jumpscareProgress, 0.0f, 1.0f) : 0.0f;
+    // The pose only changes while it moves, so it looks different every time you turn around.
+    const float armPose = pose.isJumpscare ? 1.55f : 0.35f + 0.85f * std::abs(std::sin(pose.animPhase * 0.37f));
+    const float headTilt = 0.28f * std::sin(pose.animPhase * 0.23f);
+
+    const glm::mat4 root = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 0.22f * lunge));
+
+    pushBoxPart(parts, root, {0.0f, 0.05f, 0.0f}, {0.52f, 0.10f, 0.40f}, stone, shade);
+    pushBoxPart(parts, root, {0.0f, 0.62f, 0.0f}, {0.36f, 1.06f, 0.24f}, stone, pale);
+    pushBoxPart(parts, root, {0.0f, 1.45f, 0.0f}, {0.46f, 0.66f, 0.26f}, stone, pale);
+    pushBoxPart(parts, root, {0.0f, 1.86f, 0.0f}, {0.12f, 0.18f, 0.12f}, stone, shade);
+
+    for (int side = -1; side <= 1; side += 2) {
+        const float s = static_cast<float>(side);
+        glm::mat4 shoulder = glm::translate(root, glm::vec3(s * 0.31f, 1.72f, 0.0f));
+        shoulder = glm::rotate(shoulder, -armPose * (side < 0 ? 1.0f : 0.75f), glm::vec3(1.0f, 0.0f, 0.0f));
+        pushBoxPart(parts, shoulder, {0.0f, -0.48f, 0.0f}, {0.10f, 0.96f, 0.10f}, stone, pale);
+        pushBoxPart(parts, shoulder, {0.0f, -1.06f, 0.02f}, {0.15f, 0.22f, 0.08f}, stone, shade);
+    }
+
+    glm::mat4 head = glm::translate(root, glm::vec3(0.0f, 2.16f, 0.0f));
+    head = glm::rotate(head, headTilt + pose.headTwitch, glm::vec3(0.0f, 0.0f, 1.0f));
+    pushBoxPart(parts, head, {0.0f, 0.0f, 0.0f}, {0.28f, 0.44f, 0.26f}, stone, pale);
+    for (int side = -1; side <= 1; side += 2) {
+        pushBoxPart(parts, head, {static_cast<float>(side) * 0.068f, 0.05f, 0.132f},
+                    {0.07f, 0.09f, 0.012f}, stone, hollow);
+    }
+    pushBoxPart(parts, head, {0.0f, -0.12f, 0.132f}, {0.06f, 0.10f + 0.12f * lunge, 0.012f}, stone, hollow);
+
+    if (outEyeLocalPos != nullptr) {
+        *outEyeLocalPos = glm::vec3(0.0f, 2.20f, 0.14f);
+    }
+    return parts;
+}
+
 } // namespace
 
 // ============================================================================
@@ -1934,6 +1980,9 @@ std::vector<MonsterVisualPart> BunkerMeshBuilder::buildMonsterParts(
 
     if (pose.type == MonsterType::Sentinel) {
         return buildSentinelParts(pose, outEyeLocalPos);
+    }
+    if (pose.type == MonsterType::Watcher) {
+        return buildWatcherParts(pose, outEyeLocalPos);
     }
     if (pose.type == MonsterType::Mimic) {
         if (pose.mimicDisguised && !pose.isJumpscare) {

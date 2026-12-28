@@ -25,6 +25,10 @@ std::string buildDeathCauseText(MonsterType type, bool rippedFromLocker) {
             return rippedFromLocker
                        ? "AUS SPIND GEZERRT VON UNIT-09 (MIMIC)"
                        : "GETÄUSCHT UND ERFASST VON UNIT-09 (MIMIC)";
+        case MonsterType::Watcher:
+            return rippedFromLocker
+                       ? "AUS SPIND GEZERRT VOM STARRER (UNIT-13)"
+                       : "VOM STARRER ERFASST (UNIT-13) – SIEH NICHT WEG";
     }
     return "ERFASST IM BUNKER";
 }
@@ -78,6 +82,8 @@ void GameSession::startNewRun(uint64_t seed, Difficulty diff, ChallengeMode chal
     consolePromptProgress_ = 0.0f;
     mimicGlitchFactor_ = 0.0f;
     resetLoreState(seed_);
+    resetGadgetState();
+    randomEvents_.reset(seed_, challengeMode_);
 
     showStatusBanner(
         "MISSION: SAMMLE " + std::to_string(coresRequired_) + " ENERGIEKERNE UND ERREICHE DEN AUSGANG",
@@ -142,6 +148,8 @@ void GameSession::startCoopRun(uint64_t seed,
     consolePromptProgress_ = 0.0f;
     mimicGlitchFactor_ = 0.0f;
     resetLoreState(seed_);
+    resetGadgetState();
+    randomEvents_.reset(seed_, challengeMode_);
 
     showStatusBanner(
         "CO-OP: FINDET EUCH – SAMMELT " + std::to_string(coresRequired_) +
@@ -189,6 +197,8 @@ void GameSession::startTitleShowcase(uint64_t seed, ChallengeMode challengeMode)
     consolePromptProgress_ = 0.0f;
     mimicGlitchFactor_ = 0.0f;
     resetLoreState(seed_);
+    resetGadgetState();
+    randomEvents_.clear();
 
     // Pick a dramatic long corridor vantage point for the live 3D title background
     static constexpr glm::vec3 kDirs[4] = {
@@ -225,6 +235,96 @@ void GameSession::startTitleShowcase(uint64_t seed, ChallengeMode challengeMode)
     players_[0].setLookDirection(bestDir);
     showcaseBaseYaw_ = players_[0].yaw();
     players_[0].setFlashlightOn(true);
+}
+
+void GameSession::resetGadgetState() {
+    glareTimer_ = 0.0f;
+    watcherScrapePhase_ = 0.0f;
+    clientSirenTimer_ = 0.0f;
+}
+
+float GameSession::flashGlare() const noexcept {
+    return clamp(glareTimer_ / (FLASHBANG_GLARE_SEC * 0.6f), 0.0f, 1.0f);
+}
+
+void GameSession::applyFlashbangGlare(const glm::vec3& pos) {
+    const Player& p = localPlayer();
+    if (p.isDeadSpectator() || p.inLocker()) {
+        return;
+    }
+    const float dist = distXZ(p.position(), pos);
+    if (dist > FLASHBANG_GLARE_RADIUS ||
+        !Pathfinder::hasLineOfSight(map_, interactables_.buildClosedDoorMask(), p.position(), pos)) {
+        return;
+    }
+    const glm::vec3 fwd = p.forwardDirXZ();
+    const bool facing = dist < 1.5f ||
+                        (fwd.x * (pos.x - p.position().x) + fwd.z * (pos.z - p.position().z)) / dist > 0.35f;
+    if (facing) {
+        glareTimer_ = FLASHBANG_GLARE_SEC;
+    }
+}
+
+void GameSession::updateThrowables(float dt) {
+    auto& items = interactables_.glowsticks();
+    for (std::size_t i = 0; i < items.size();) {
+        GlowstickRuntime& g = items[i];
+        bool expired = false;
+        if (g.kind == ProjectileKind::Decoy) {
+            if (g.settleAge < 0.0f && (g.settled || g.age >= 3.0f)) {
+                g.settleAge = g.age;
+                noiseBus_.emit(g.pos, NoiseType::DecoyBeep);
+                soundEvents_.push_back(makeSound3D(SoundId::DistressBeep, g.pos, 0.80f, 1.6f, 3.0f, 30.0f));
+            } else if (g.settleAge >= 0.0f) {
+                if (std::floor(g.age / DECOY_BEEP_INTERVAL_SEC) !=
+                    std::floor((g.age - dt) / DECOY_BEEP_INTERVAL_SEC)) {
+                    noiseBus_.emit(g.pos, NoiseType::DecoyBeep);
+                    soundEvents_.push_back(makeSound3D(SoundId::DistressBeep, g.pos, 0.80f, 1.6f, 3.0f, 30.0f));
+                }
+                expired = (g.age - g.settleAge) >= DECOY_ACTIVE_SEC;
+            }
+        } else if (g.kind == ProjectileKind::Flashbang && g.age >= FLASHBANG_FUSE_SEC) {
+            const glm::vec3 pos = g.pos;
+            noiseBus_.emit(pos, NoiseType::FlashbangBang);
+            soundEvents_.push_back(makeSound3D(SoundId::FlashbangBang, pos, 1.0f, 1.0f, 6.0f, 45.0f));
+            monsters_.stunInRadius(pos, FLASHBANG_STUN_RADIUS, FLASHBANG_STUN_SEC, map_,
+                                   interactables_.buildClosedDoorMask());
+            applyFlashbangGlare(pos);
+            expired = true;
+        }
+        if (expired) {
+            items.erase(items.begin() + static_cast<std::ptrdiff_t>(i));
+        } else {
+            ++i;
+        }
+    }
+}
+
+void GameSession::updateRandomEvents(float dt) {
+    std::vector<glm::vec3> positions;
+    for (int p = 0; p < (isCoop() ? 2 : 1); ++p) {
+        const Player& pl = players_[static_cast<std::size_t>(p)];
+        if (!pl.isDeadSpectator()) {
+            positions.push_back(pl.position());
+        }
+    }
+    if (positions.empty()) {
+        return;
+    }
+    const RandomEventType started =
+        randomEvents_.update(dt, map_, interactables_, positions, noiseBus_, soundEvents_);
+    if (started != RandomEventType::None) {
+        showStatusBanner(randomEventBanner(started, randomEvents_.state().sector), 5.0f);
+    }
+}
+
+void GameSession::syncRandomEvent(const RandomEventState& state) {
+    const RandomEventState& old = randomEvents_.state();
+    if (state.type != RandomEventType::None && (old.type != state.type || old.sector != state.sector)) {
+        showStatusBanner(randomEventBanner(state.type, state.sector), 5.0f);
+        clientSirenTimer_ = 0.0f;
+    }
+    randomEvents_.setReplicated(state);
 }
 
 void GameSession::setState(GameState newState) {
@@ -611,6 +711,15 @@ void GameSession::handleInteraction(const std::vector<bool>& closedDoorMask) {
 
         case InteractType::Pickup: {
             ItemType pickedType = ItemType::EnergyCore;
+            const PickupRuntime* candidate = interactables_.getPickup(target.id);
+            if (candidate != nullptr &&
+                ((candidate->type == ItemType::NoiseDecoy && p.decoys() >= MAX_THROWABLES_PER_TYPE) ||
+                 (candidate->type == ItemType::Flashbang && p.flashbangs() >= MAX_THROWABLES_PER_TYPE))) {
+                if (p.playerIndex() == localPlayerIndex_) {
+                    showStatusBanner("KEIN PLATZ MEHR (MAX. 3)", 2.0f);
+                }
+                break;
+            }
             if (!interactables_.collectPickup(target.id, pickedType)) {
                 break;
             }
@@ -659,6 +768,18 @@ void GameSession::handleInteraction(const std::vector<bool>& closedDoorMask) {
                     p.addGlowsticks(3);
                     soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.85f, 1.15f));
                     showStatusBanner("KNICKLICHT-PACK AUFGENOMMEN (+3)", 2.5f);
+                    break;
+
+                case ItemType::NoiseDecoy:
+                    p.setThrowables(p.decoys() + 1, p.flashbangs());
+                    soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.85f, 0.95f));
+                    showStatusBanner("GERÄUSCHKÖDER AUFGENOMMEN", 2.5f);
+                    break;
+
+                case ItemType::Flashbang:
+                    p.setThrowables(p.decoys(), p.flashbangs() + 1);
+                    soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.85f, 0.90f));
+                    showStatusBanner("BLENDGRANATE AUFGENOMMEN", 2.5f);
                     break;
             }
             break;
@@ -753,6 +874,9 @@ void GameSession::update(float dt, const PlayerInput& input, const GameSettings&
 
     // 4. Advance interactable animations & glowstick physics
     interactables_.update(clampedDt, map_, noiseBus_, soundEvents_);
+    glareTimer_ = std::max(0.0f, glareTimer_ - clampedDt);
+    updateThrowables(clampedDt);
+    updateRandomEvents(clampedDt);
 
     // 5. Update Monster AI (sensing, pathfinding, door breaking, hit / jumpscare kill)
     const MonsterUpdateResult aiResult = monsters_.update(
@@ -901,6 +1025,15 @@ void GameSession::handleCoopInteraction(int playerIdx, const std::vector<bool>& 
 
         case InteractType::Pickup: {
             ItemType pickedType = ItemType::EnergyCore;
+            const PickupRuntime* candidate = interactables_.getPickup(target.id);
+            if (candidate != nullptr &&
+                ((candidate->type == ItemType::NoiseDecoy && p.decoys() >= MAX_THROWABLES_PER_TYPE) ||
+                 (candidate->type == ItemType::Flashbang && p.flashbangs() >= MAX_THROWABLES_PER_TYPE))) {
+                if (p.playerIndex() == localPlayerIndex_) {
+                    showStatusBanner("KEIN PLATZ MEHR (MAX. 3)", 2.0f);
+                }
+                break;
+            }
             if (!interactables_.collectPickup(target.id, pickedType)) {
                 break;
             }
@@ -968,6 +1101,19 @@ void GameSession::handleCoopInteraction(int playerIdx, const std::vector<bool>& 
                         soundEvents_.push_back(makeSound3D(SoundId::ItemPickup, pickupPos, 0.70f, 1.15f, 2.5f, 18.0f));
                     }
                     break;
+
+                case ItemType::NoiseDecoy:
+                case ItemType::Flashbang: {
+                    const bool isDecoy = (pickedType == ItemType::NoiseDecoy);
+                    p.setThrowables(p.decoys() + (isDecoy ? 1 : 0), p.flashbangs() + (isDecoy ? 0 : 1));
+                    if (isLocal) {
+                        soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.85f, 0.95f));
+                        showStatusBanner(isDecoy ? "GERÄUSCHKÖDER AUFGENOMMEN" : "BLENDGRANATE AUFGENOMMEN", 2.5f);
+                    } else {
+                        soundEvents_.push_back(makeSound3D(SoundId::ItemPickup, pickupPos, 0.70f, 0.95f, 2.5f, 18.0f));
+                    }
+                    break;
+                }
             }
             break;
         }
@@ -1564,6 +1710,9 @@ void GameSession::updateCoopHost(float dt,
 
     // 7. Advance interactables & glowstick physics
     interactables_.update(clampedDt, map_, noiseBus_, soundEvents_);
+    glareTimer_ = std::max(0.0f, glareTimer_ - clampedDt);
+    updateThrowables(clampedDt);
+    updateRandomEvents(clampedDt);
 
     // 8. Update multi-player Monster AI + Mimic UNIT-09
     const MonsterUpdateResult aiResult = monsters_.updateCoop(
@@ -1759,6 +1908,8 @@ void GameSession::updateCoopClient(float dt,
     const std::size_t li = static_cast<std::size_t>(localPlayerIndex_);
     PlayerInput predictedInput = localInput;
     predictedInput.glowstickPressed = false;
+    predictedInput.decoyPressed = false;
+    predictedInput.flashbangPressed = false;
     players_[li].update(
         clampedDt, predictedInput, settings, map_, interactables_,
         closedDoorMask, noiseBus_, soundEvents_);
@@ -1783,6 +1934,36 @@ void GameSession::updateCoopClient(float dt,
 
     // Smooth local animations (doors, pickups, glowsticks) between snapshots
     interactables_.update(clampedDt, map_, noiseBus_, soundEvents_);
+
+    // Audio/visual cues the server does not send: decoy beeps, siren, Watcher scraping.
+    glareTimer_ = std::max(0.0f, glareTimer_ - clampedDt);
+    for (const auto& g : interactables_.glowsticks()) {
+        if (g.kind == ProjectileKind::Decoy && g.settled &&
+            std::floor(g.age / DECOY_BEEP_INTERVAL_SEC) !=
+                std::floor((g.age - clampedDt) / DECOY_BEEP_INTERVAL_SEC)) {
+            soundEvents_.push_back(makeSound3D(SoundId::DistressBeep, g.pos, 0.80f, 1.6f, 3.0f, 30.0f));
+        }
+    }
+    RandomEventState event = randomEvents_.state();
+    if (event.type != RandomEventType::None) {
+        event.remaining = std::max(0.0f, event.remaining - clampedDt);
+        randomEvents_.setReplicated(event);
+        if (event.type == RandomEventType::Alarm) {
+            clientSirenTimer_ -= clampedDt;
+            if (clientSirenTimer_ <= 0.0f) {
+                clientSirenTimer_ = ALARM_PULSE_SEC;
+                soundEvents_.push_back(makeSound3D(SoundId::ExitAlarm, event.pos, 0.90f, 1.30f, 4.0f, 40.0f));
+            }
+        }
+    }
+    for (const auto& m : monsters_.monsters()) {
+        if (m.active && m.type == MonsterType::Watcher &&
+            std::abs(m.animPhase - watcherScrapePhase_) > 2.6f) {
+            watcherScrapePhase_ = m.animPhase;
+            soundEvents_.push_back(makeSound3D(
+                SoundId::StoneScrape, m.pos + glm::vec3(0.0f, 0.4f, 0.0f), 0.45f, 1.0f, 2.5f, 20.0f));
+        }
+    }
 
     // Local radio click audio feedback for instant feel
     if (localInput.walkieTalkieHeld && !prevWalkieActive_[li]) {

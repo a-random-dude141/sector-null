@@ -30,6 +30,14 @@ inline constexpr float LISTENER_HEARING_SCALE = 1.15f;
 inline constexpr float LISTENER_ALERT_DURATION = 0.45f;
 inline constexpr float LISTENER_SEARCH_DURATION = 5.0f;
 
+inline constexpr float WATCHER_SIGHT_RANGE = 18.0f;          // notice radius with line of sight
+inline constexpr float WATCHER_HEAR_RADIUS = 14.0f;          // notices players this close through walls
+inline constexpr float WATCHER_OBSERVE_RANGE = 22.0f;
+inline constexpr float WATCHER_OBSERVE_HALF_ANGLE_DEG = 52.0f; // ~ horizontal half FOV
+inline constexpr float WATCHER_HYSTERESIS_DEG = 6.0f;
+inline constexpr float WATCHER_STARE_LIMIT_SEC = 12.0f;
+inline constexpr float WATCHER_DORMANT_SEC = 8.0f;
+
 inline constexpr float MIMIC_LURE_SPEED = 3.1f;
 inline constexpr float MIMIC_CHASE_SPEED = 5.4f;
 inline constexpr float MIMIC_REVEAL_DURATION = 0.45f;
@@ -90,6 +98,12 @@ struct Monster {
     int targetPlayerIndex = 0;
     bool mimicNextBaitIsVoice = true;
 
+    // Watcher UNIT-13 gaze bookkeeping
+    bool observed = false;       // frozen by a player's gaze (with hysteresis)
+    bool retreatPending = false; // relocate as soon as nobody is looking
+    float observedTime = 0.0f;
+    float unobservedTime = 1.0f;
+
     glm::vec3 forwardDir() const noexcept {
         return glm::vec3(std::sin(yaw), 0.0f, std::cos(yaw));
     }
@@ -97,6 +111,7 @@ struct Monster {
     float eyeHeight() const noexcept {
         if (type == MonsterType::Sentinel) return 2.05f;
         if (type == MonsterType::Listener) return 1.15f;
+        if (type == MonsterType::Watcher) return 2.20f;
         return mimicDisguised ? 1.65f : 1.95f;
     }
 

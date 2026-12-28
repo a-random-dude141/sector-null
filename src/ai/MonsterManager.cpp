@@ -196,6 +196,21 @@ void MonsterManager::init(const BunkerMap& map,
         }
         monsters_.push_back(m);
     }
+
+    // UNIT-13 is appended last with its own Rng so the existing roster stays unchanged for a seed.
+    if (challengeMode != ChallengeMode::Easy && config.difficulty != Difficulty::Small &&
+        !map.patrolWaypoints.empty()) {
+        Rng watcherRng(seed ^ 0x57A2E2013D5EEDULL);
+        Monster m;
+        m.id = static_cast<int>(monsters_.size());
+        m.type = MonsterType::Watcher;
+        m.activationWave = 1;
+        const int wp = watcherRng.rangeInt(0, static_cast<int>(map.patrolWaypoints.size()) - 1);
+        m.pos = tileToWorld(map.patrolWaypoints[static_cast<std::size_t>(wp)], 0.0f);
+        m.targetPos = m.pos;
+        m.lastKnownPlayerPos = m.pos;
+        monsters_.push_back(m);
+    }
 }
 
 void MonsterManager::clear() {
@@ -353,7 +368,8 @@ int MonsterManager::onCoreCollected(int coresCollected,
 
         const SoundId cue = (m.type == MonsterType::Sentinel)
                                 ? SoundId::SentinelAlert
-                                : SoundId::ListenerShriek;
+                                : ((m.type == MonsterType::Watcher) ? SoundId::StoneScrape
+                                                                    : SoundId::ListenerShriek);
         soundEvents.push_back(makeSound3D(cue, m.pos, 0.85f, 0.90f, 6.0f, 48.0f));
     }
 
@@ -687,6 +703,19 @@ MonsterUpdateResult MonsterManager::update(float dt,
         const float distToPlayer = distXZ(m.pos, playerPos);
         result.nearestMonsterDist = std::min(result.nearestMonsterDist, distToPlayer);
 
+        if (m.type == MonsterType::Watcher) {
+            const Player* const watched[1] = {&player};
+            updateWatcher(m, dt, map, interactables, closedDoorMask, watched, 1,
+                          noiseBus, soundEvents, result);
+            if (!result.playerCaught && result.playerCaughtByIndex[0]) {
+                result.playerCaught = true;
+                result.catchingMonsterId = result.catchingMonsterIdByIndex[0];
+                result.catchingMonsterType = result.catchingMonsterTypeByIndex[0];
+                result.rippedFromLocker = result.rippedFromLockerByIndex[0];
+            }
+            continue;
+        }
+
         // Stunned monster (after non-fatal SP hit) twitches in place, cannot catch, then enters Search.
         if (m.stunTimer > 0.0f) {
             m.stunTimer = std::max(0.0f, m.stunTimer - dt);
@@ -763,7 +792,9 @@ MonsterUpdateResult MonsterManager::update(float dt,
                 soundEvents.push_back(makeSound3D(
                     alertSound, m.pos + glm::vec3(0.0f, m.eyeHeight(), 0.0f), 0.95f, 1.0f, 4.0f, 34.0f));
             }
-        } else if (heardNoise) {
+        } else if (heardNoise && !(strongestNoise.type == NoiseType::DecoyBeep &&
+                                   m.state == MonsterState::Search &&
+                                   distXZ(m.pos, strongestNoise.pos) < 2.5f)) {
             m.lastKnownPlayerPos = strongestNoise.pos;
             m.targetPos = strongestNoise.pos;
             if (m.state == MonsterState::Patrol || m.state == MonsterState::Search) {
@@ -1119,7 +1150,8 @@ int MonsterManager::onCoreCollectedCoop(int coresCollected,
 
         const SoundId cue = (m.type == MonsterType::Sentinel)
                                 ? SoundId::SentinelAlert
-                                : SoundId::ListenerShriek;
+                                : ((m.type == MonsterType::Watcher) ? SoundId::StoneScrape
+                                                                    : SoundId::ListenerShriek);
         soundEvents.push_back(makeSound3D(cue, m.pos, 0.85f, 0.90f, 6.0f, 48.0f));
     }
 
@@ -1335,6 +1367,13 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                 result.nearestMonsterDistByIndex[static_cast<std::size_t>(p)] =
                     std::min(result.nearestMonsterDistByIndex[static_cast<std::size_t>(p)], d);
             }
+        }
+
+        if (m.type == MonsterType::Watcher) {
+            const Player* const watched[2] = {&players[0], &players[1]};
+            updateWatcher(m, dt, map, interactables, closedDoorMask, watched, 2,
+                          noiseBus, soundEvents, result);
+            continue;
         }
 
         if (m.stunTimer > 0.0f) {
@@ -1643,7 +1682,9 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                 soundEvents.push_back(makeSound3D(
                     alertSound, m.pos + glm::vec3(0.0f, m.eyeHeight(), 0.0f), 0.95f, 1.0f, 4.0f, 34.0f));
             }
-        } else if (heardNoise) {
+        } else if (heardNoise && !(strongestNoise.type == NoiseType::DecoyBeep &&
+                                   m.state == MonsterState::Search &&
+                                   distXZ(m.pos, strongestNoise.pos) < 2.5f)) {
             m.lastKnownPlayerPos = strongestNoise.pos;
             m.targetPos = strongestNoise.pos;
             // Pick closest alive player to noise origin for targetPlayerIndex bookkeeping
@@ -1989,6 +2030,325 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
     result.nearestMonsterDist = result.nearestMonsterDistByIndex[0];
 
     return result;
+}
+
+int MonsterManager::stunInRadius(const glm::vec3& pos,
+                                 float radius,
+                                 float durationSec,
+                                 const BunkerMap& map,
+                                 const std::vector<bool>& closedDoorMask) {
+    int hits = 0;
+    for (auto& m : monsters_) {
+        if (!m.active || distXZ(m.pos, pos) > radius ||
+            !Pathfinder::hasLineOfSight(map, closedDoorMask, pos, m.pos)) {
+            continue;
+        }
+        // The Listener is nearly blind: only half the effect.
+        const float dur = (m.type == MonsterType::Listener) ? durationSec * 0.5f : durationSec;
+        m.stunTimer = std::max(m.stunTimer, dur);
+        m.vel = glm::vec3(0.0f);
+        m.targetLockerId = -1;
+        m.breakingDoorId = -1;
+        if (m.type == MonsterType::Mimic) {
+            // The blast tears off the disguise.
+            m.mimicDisguised = false;
+            m.mimicFlashlightOn = false;
+            m.mimicRevealProgress = 1.0f;
+            m.mimicOutOfSightTimer = 0.0f;
+            m.state = MonsterState::Search;
+        }
+        ++hits;
+    }
+    return hits;
+}
+
+bool MonsterManager::isObservedBy(const Player& player,
+                                  const Monster& monster,
+                                  const BunkerMap& map,
+                                  const std::vector<bool>& closedDoorMask) noexcept {
+    if (!player.isAlive() || player.inLocker()) {
+        return false;
+    }
+    const float extraDeg = monster.observed ? WATCHER_HYSTERESIS_DEG : 0.0f;
+    const glm::vec3 from = player.position();
+    const float dx = monster.pos.x - from.x;
+    const float dz = monster.pos.z - from.z;
+    const float dist = std::hypot(dx, dz);
+    if (dist > WATCHER_OBSERVE_RANGE + (monster.observed ? 1.0f : 0.0f)) {
+        return false;
+    }
+    if (dist < 0.05f) {
+        return true;
+    }
+    const glm::vec3 fwd = player.forwardDirXZ();
+    const float cosLimit = std::cos((WATCHER_OBSERVE_HALF_ANGLE_DEG + extraDeg) * DEG_TO_RAD);
+    if ((fwd.x * dx + fwd.z * dz) / dist < cosLimit) {
+        return false;
+    }
+    // Staring at the floor or ceiling does not count.
+    const float elevation = std::atan2(1.2f - player.eyePosition().y, dist);
+    if (std::abs(player.pitch() - elevation) > (55.0f + extraDeg) * DEG_TO_RAD) {
+        return false;
+    }
+    // Body centre or either shoulder visible
+    const glm::vec3 side(-dz / dist * 0.30f, 0.0f, dx / dist * 0.30f);
+    return Pathfinder::hasLineOfSight(map, closedDoorMask, from, monster.pos) ||
+           Pathfinder::hasLineOfSight(map, closedDoorMask, from, monster.pos + side) ||
+           Pathfinder::hasLineOfSight(map, closedDoorMask, from, monster.pos - side);
+}
+
+void MonsterManager::relocateWatcher(Monster& monster,
+                                     const BunkerMap& map,
+                                     const std::vector<bool>& closedDoorMask,
+                                     const Player* const* players,
+                                     int playerCount) {
+    float bestScore = -1e9f;
+    glm::vec3 best = monster.pos;
+    for (const GridCoord wp : map.patrolWaypoints) {
+        const glm::vec3 cand = tileToWorld(wp, 0.0f);
+        float minDist = 1e6f;
+        bool visible = false;
+        for (int p = 0; p < playerCount; ++p) {
+            if (!players[p]->isAlive()) {
+                continue;
+            }
+            minDist = std::min(minDist, distXZ(cand, players[p]->position()));
+            visible = visible || Pathfinder::hasLineOfSight(map, closedDoorMask, players[p]->position(), cand);
+        }
+        // Far away, but not across the whole bunker, and out of sight.
+        const float score = std::min(minDist, 30.0f) - (visible ? 100.0f : 0.0f);
+        if (score > bestScore) {
+            bestScore = score;
+            best = cand;
+        }
+    }
+    monster.pos = best;
+    monster.path.clear();
+    monster.pathIndex = 0;
+    monster.hasPatrolTarget = false;
+    monster.state = MonsterState::Patrol;
+    monster.stateTimer = WATCHER_DORMANT_SEC;
+    monster.targetLockerId = -1;
+    monster.breakingDoorId = -1;
+    monster.retreatPending = false;
+    monster.observedTime = 0.0f;
+}
+
+void MonsterManager::updateWatcher(Monster& m,
+                                   float dt,
+                                   const BunkerMap& map,
+                                   WorldInteractables& interactables,
+                                   std::vector<bool>& closedDoorMask,
+                                   const Player* const* players,
+                                   int playerCount,
+                                   NoiseBus& noiseBus,
+                                   std::vector<SoundEvent>& soundEvents,
+                                   MonsterUpdateResult& result) {
+    if (m.stunTimer > 0.0f) {
+        m.stunTimer = std::max(0.0f, m.stunTimer - dt);
+        m.vel = glm::vec3(0.0f);
+        m.breakingDoorId = -1;
+        m.targetLockerId = -1;
+        if (m.stunTimer <= 0.0f) {
+            m.retreatPending = true;
+        }
+        return;
+    }
+
+    bool observed = false;
+    for (int p = 0; p < playerCount; ++p) {
+        observed = observed || isObservedBy(*players[p], m, map, closedDoorMask);
+    }
+    if (observed) {
+        m.observed = true;
+        m.unobservedTime = 0.0f;
+        m.observedTime += dt;
+        m.vel = glm::vec3(0.0f);
+        if (m.observedTime >= WATCHER_STARE_LIMIT_SEC) {
+            m.retreatPending = true;
+        }
+        return; // totally frozen: no motion, animation, door bashing or catch
+    }
+
+    m.unobservedTime += dt;
+    if (m.unobservedTime < 0.15f) {
+        m.vel = glm::vec3(0.0f);
+        return;
+    }
+    m.observed = false;
+    if (m.unobservedTime > 1.0f) {
+        m.observedTime = 0.0f;
+    }
+    if (m.retreatPending) {
+        relocateWatcher(m, map, closedDoorMask, players, playerCount);
+        return;
+    }
+    if (m.state == MonsterState::Patrol && m.stateTimer > 0.0f) {
+        m.stateTimer -= dt; // dormant after retreating
+        m.vel = glm::vec3(0.0f);
+        return;
+    }
+
+    // Target: compromised locker, else the nearest reachable player it has noticed.
+    int target = -1;
+    bool lockerTarget = false;
+    std::size_t bestPath = 0;
+    for (int p = 0; p < playerCount; ++p) {
+        const Player& pl = *players[p];
+        if (!pl.isAlive()) {
+            continue;
+        }
+        if (pl.inLocker()) {
+            if (pl.seenEnteringLocker() && m.targetLockerId == pl.activeLockerId()) {
+                target = p;
+                lockerTarget = true;
+                break;
+            }
+            continue;
+        }
+        const float d = distXZ(m.pos, pl.position());
+        const bool noticed = d <= WATCHER_HEAR_RADIUS ||
+                             (d <= WATCHER_SIGHT_RANGE &&
+                              Pathfinder::hasLineOfSight(map, closedDoorMask, m.pos, pl.position()));
+        if (!noticed) {
+            continue;
+        }
+        const auto path = Pathfinder::findPath(map, closedDoorMask,
+                                               clampToWalkableCell(map, m.pos),
+                                               clampToWalkableCell(map, pl.position()),
+                                               DEFAULT_CLOSED_DOOR_PENALTY);
+        if (!path.empty() && (target < 0 || path.size() < bestPath)) {
+            target = p;
+            bestPath = path.size();
+        }
+    }
+
+    if (target >= 0) {
+        const Player& pl = *players[target];
+        m.targetPlayerIndex = target;
+        m.lastKnownPlayerPos = pl.position();
+        if (lockerTarget) {
+            if (const LockerRuntime* locker = interactables.getLocker(m.targetLockerId)) {
+                m.lastKnownPlayerPos = locker->standPos;
+            }
+        }
+        if (m.state != MonsterState::BreakDoor) {
+            m.state = MonsterState::Chase;
+        }
+    } else {
+        for (const auto& evt : noiseBus.events()) {
+            if (m.canHearNoise(evt, nullptr, balance_)) {
+                m.lastKnownPlayerPos = evt.pos;
+                m.state = MonsterState::Search;
+                m.repathTimer = 0.0f;
+            }
+        }
+    }
+
+    m.repathTimer = std::max(0.0f, m.repathTimer - dt);
+
+    if (m.state == MonsterState::BreakDoor) {
+        const DoorRuntime* door = interactables.getDoor(m.breakingDoorId);
+        if (door == nullptr || door->state == DoorState::Open) {
+            m.breakingDoorId = -1;
+            m.state = m.preBreakState;
+        } else {
+            m.vel = glm::vec3(0.0f);
+            if (interactables.applyMonsterDoorBash(
+                    m.breakingDoorId, dt, noiseBus, soundEvents, balance_.doorForceDuration)) {
+                m.breakingDoorId = -1;
+                m.state = m.preBreakState;
+                closedDoorMask = interactables.buildClosedDoorMask();
+            }
+        }
+    } else {
+        float speed = balance_.sprintSpeed * ((balance_.mode == ChallengeMode::Nightmare) ? 0.93f : 0.74f);
+        if (m.state == MonsterState::Patrol) {
+            speed = 2.2f * balance_.patrolSpeedScale;
+            if (!m.hasPatrolTarget) {
+                const glm::vec3 bias = (players[0]->isAlive() || playerCount < 2)
+                                           ? players[0]->position()
+                                           : players[1]->position();
+                m.targetPos = tileToWorld(pickNextPatrolWaypoint(m, map, bias), 0.0f);
+                m.hasPatrolTarget = true;
+                m.repathTimer = 0.0f;
+            }
+        } else {
+            m.targetPos = m.lastKnownPlayerPos;
+            m.hasPatrolTarget = false;
+        }
+
+        if (target >= 0 && Pathfinder::hasLineOfSight(map, closedDoorMask, m.pos, m.targetPos) &&
+            distXZ(m.pos, m.targetPos) < TILE_SIZE) {
+            m.path.clear();
+            m.pathIndex = 0;
+        } else if (m.repathTimer <= 0.0f || m.path.empty()) {
+            computePathTo(m, map, closedDoorMask, m.targetPos, DEFAULT_CLOSED_DOOR_PENALTY);
+            m.repathTimer = 0.40f;
+        }
+
+        int blockedDoorId = -1;
+        const bool arrived = moveAlongPathOrDirect(
+            m, speed, dt, map, interactables, closedDoorMask, true, blockedDoorId);
+        if (blockedDoorId >= 0) {
+            m.preBreakState = m.state;
+            m.breakingDoorId = blockedDoorId;
+            m.state = MonsterState::BreakDoor;
+        } else if (target < 0 && (arrived || distXZ(m.pos, m.targetPos) < 0.85f)) {
+            m.state = MonsterState::Patrol;
+            m.hasPatrolTarget = false;
+            m.path.clear();
+        }
+    }
+
+    const float moved = std::hypot(m.vel.x, m.vel.z);
+    if (moved > 0.35f) {
+        m.animPhase += moved * dt * 1.55f;
+        m.stepTimer += moved * dt;
+        if (m.stepTimer >= 1.7f) {
+            m.stepTimer -= 1.7f;
+            soundEvents.push_back(makeSound3D(
+                SoundId::StoneScrape, m.pos + glm::vec3(0.0f, 0.4f, 0.0f), 0.45f, 1.0f, 2.5f, 20.0f));
+        }
+    }
+
+    for (int p = 0; p < playerCount; ++p) {
+        const std::size_t pi = static_cast<std::size_t>(p);
+        const Player& pl = *players[p];
+        if (!pl.isAlive()) {
+            continue;
+        }
+        if (m.state == MonsterState::Chase || m.state == MonsterState::BreakDoor) {
+            if (p == target) {
+                result.anyChasing = true;
+                result.anyChasingByIndex[pi] = true;
+            }
+        }
+        if (result.playerCaughtByIndex[pi] || pl.hitGraceTimer() > 0.0f || pl.reviveGraceTimer() > 0.0f) {
+            continue;
+        }
+        bool caught = false;
+        if (pl.inLocker()) {
+            if (pl.seenEnteringLocker() && m.targetLockerId == pl.activeLockerId()) {
+                if (LockerRuntime* locker = interactables.getLocker(pl.activeLockerId())) {
+                    if (distXZ(m.pos, locker->standPos) <= 1.25f || distXZ(m.pos, locker->worldPos) <= 1.55f) {
+                        locker->doorOpenAmount = 1.0f;
+                        caught = true;
+                    }
+                }
+            }
+        } else {
+            caught = distXZ(m.pos, pl.position()) < MONSTER_KILL_DISTANCE &&
+                     Pathfinder::hasLineOfSight(map, closedDoorMask, m.pos, pl.position());
+        }
+        if (caught) {
+            result.playerCaughtByIndex[pi] = true;
+            result.catchingMonsterIdByIndex[pi] = m.id;
+            result.catchingMonsterTypeByIndex[pi] = m.type;
+            result.rippedFromLockerByIndex[pi] = pl.inLocker();
+            m.retreatPending = true; // stalks off instead of camping the body
+        }
+    }
 }
 
 } // namespace horror

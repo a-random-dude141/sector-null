@@ -281,6 +281,9 @@ void verifyMapInvariants(uint64_t seed, Difficulty difficulty) {
             case ItemType::GlowstickPack:
                 ++glowstickPackCount;
                 break;
+            case ItemType::NoiseDecoy:
+            case ItemType::Flashbang:
+                break;
         }
     }
 

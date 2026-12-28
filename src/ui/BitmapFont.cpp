@@ -630,8 +630,9 @@ void UiBatchRenderer::drawRectOutline(float x, float y, float w, float h,
 }
 
 void UiBatchRenderer::emitTextRun(float x, float y, float scale,
-                                  const std::string& utf8Text,
+                                  const std::string& rawText,
                                   const glm::vec4& color) {
+    const std::string utf8Text = filtered(rawText);
     if (!m_inBatch || scale <= 0.0f || utf8Text.empty() || color.a <= 0.0f) {
         return;
     }
@@ -708,7 +709,8 @@ void UiBatchRenderer::drawTextRight(float rightX,
     drawText(rightX - width, y, scale, utf8Text, color, dropShadow);
 }
 
-float UiBatchRenderer::measureTextWidth(const std::string& utf8Text, float scale) const {
+float UiBatchRenderer::measureTextWidth(const std::string& rawText, float scale) const {
+    const std::string utf8Text = filtered(rawText);
     if (scale <= 0.0f || utf8Text.empty()) {
         return 0.0f;
     }

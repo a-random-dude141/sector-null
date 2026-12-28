@@ -15,6 +15,8 @@ constexpr size_t MAX_DUAL_CONSOLES_IN_SNAPSHOT = 32;
 constexpr size_t MAX_PICKUP_BYTES_IN_SNAPSHOT = 256;
 constexpr size_t MAX_GLOWSTICKS_IN_SNAPSHOT = 512;
 constexpr size_t MAX_MONSTERS_IN_SNAPSHOT = 64;
+constexpr size_t NET_GLOWSTICK_BYTES = 14;
+constexpr size_t NET_MONSTER_BYTES = 29;
 constexpr size_t MAX_OPUS_BYTES_IN_VOICE = 512;
 constexpr size_t MAX_CALLSIGN_LEN = 64;
 constexpr size_t MAX_EVENT_TEXT_LEN = 256;
@@ -65,6 +67,8 @@ void writePlayerState(ByteWriter& w, const NetPlayerState& p) {
     w.writeFloat(p.fearLevel);
     w.writeI16(p.glowsticks);
     w.writeI16(p.activeLockerId);
+    w.writeU8(p.decoys);
+    w.writeU8(p.flashbangs);
 }
 
 bool readPlayerState(ByteReader& r, NetPlayerState& p) {
@@ -85,6 +89,8 @@ bool readPlayerState(ByteReader& r, NetPlayerState& p) {
     p.fearLevel = r.readFloat();
     p.glowsticks = r.readI16();
     p.activeLockerId = r.readI16();
+    p.decoys = r.readU8();
+    p.flashbangs = r.readU8();
     return r.ok();
 }
 
@@ -324,6 +330,7 @@ std::vector<uint8_t> serializeHello(const NetHello& msg) {
     writePacketHeader(w, PacketType::Hello);
     w.writeU64(msg.clientNonce);
     w.writeString(msg.callsign, MAX_CALLSIGN_LEN);
+    w.writeU32(msg.resumeAttempt);
     return w.takeBytes();
 }
 
@@ -375,6 +382,12 @@ std::vector<uint8_t> serializeWorldSnapshot(const NetWorldSnapshot& msg) {
     writePlayerState(w, msg.players[0]);
     writePlayerState(w, msg.players[1]);
 
+    w.writeU8(msg.eventType);
+    w.writeU8(msg.eventSector);
+    w.writeScaledU16(msg.eventRemaining, CONSOLE_TIMER_SCALE);
+    w.writeScaledI16(msg.eventX, GLOWSTICK_POS_SCALE);
+    w.writeScaledI16(msg.eventZ, GLOWSTICK_POS_SCALE);
+
     const size_t doorCount = std::min(msg.doors.size(), MAX_DOORS_IN_SNAPSHOT);
     w.writeU16(static_cast<uint16_t>(doorCount));
     for (size_t i = 0; i < doorCount; ++i) {
@@ -401,10 +414,23 @@ std::vector<uint8_t> serializeWorldSnapshot(const NetWorldSnapshot& msg) {
         w.writeBytes(msg.pickupCollectedBits.data(), pickupByteCount);
     }
 
-    const size_t glowCount = std::min(msg.glowsticks.size(), MAX_GLOWSTICKS_IN_SNAPSHOT);
+    // Keep the packet within MAX_PACKET_SIZE: drop the oldest plain glowsticks first.
+    const size_t monsterBytes =
+        2 + std::min(msg.monsters.size(), MAX_MONSTERS_IN_SNAPSHOT) * NET_MONSTER_BYTES;
+    const size_t usedBytes = w.size() + 2 + monsterBytes;
+    const size_t glowBudget =
+        (usedBytes < MAX_PACKET_SIZE) ? (MAX_PACKET_SIZE - usedBytes) / NET_GLOWSTICK_BYTES : 0;
+    const size_t totalGlows = std::min(msg.glowsticks.size(), MAX_GLOWSTICKS_IN_SNAPSHOT);
+    const size_t glowCount = std::min(totalGlows, glowBudget);
+    size_t toDrop = totalGlows - glowCount;
     w.writeU16(static_cast<uint16_t>(glowCount));
-    for (size_t i = 0; i < glowCount; ++i) {
+    for (size_t i = 0, written = 0; i < totalGlows && written < glowCount; ++i) {
         const NetGlowstickState& g = msg.glowsticks[i];
+        if (toDrop > 0 && (g.flags & (GFLAG_DECOY | GFLAG_FLASHBANG)) == 0u) {
+            --toDrop;
+            continue;
+        }
+        ++written;
         w.writeU16(g.id);
         w.writeU8(g.flags);
         w.writeScaledI16(g.posX, GLOWSTICK_POS_SCALE);
@@ -550,6 +576,7 @@ std::vector<uint8_t> serializeLobbyAction(const NetLobbyAction& msg) {
 bool deserializeHelloPayload(ByteReader& reader, NetHello& out) {
     out.clientNonce = reader.readU64();
     out.callsign = reader.readString(MAX_CALLSIGN_LEN);
+    out.resumeAttempt = reader.readU32();
     return reader.ok();
 }
 
@@ -591,6 +618,12 @@ bool deserializeWorldSnapshotPayload(ByteReader& reader, NetWorldSnapshot& out) 
     if (!readPlayerState(reader, out.players[0]) || !readPlayerState(reader, out.players[1])) {
         return false;
     }
+
+    out.eventType = reader.readU8();
+    out.eventSector = reader.readU8();
+    out.eventRemaining = reader.readScaledU16(CONSOLE_TIMER_INV_SCALE);
+    out.eventX = reader.readScaledI16(GLOWSTICK_POS_INV_SCALE);
+    out.eventZ = reader.readScaledI16(GLOWSTICK_POS_INV_SCALE);
 
     const uint16_t doorCount = reader.readU16();
     if (!reader.ok() || doorCount > MAX_DOORS_IN_SNAPSHOT) {

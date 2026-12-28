@@ -680,6 +680,35 @@ PcmBuffer synthDoorSlam() {
     return finalizeBuffer(buf, 0.94f, 2.2f, false, 0.001f, 0.05f);
 }
 
+PcmBuffer synthFlashbangBang() {
+    constexpr float kDur = 0.9f;
+    const std::size_t n = static_cast<std::size_t>(kDur * kSampleRateF);
+    std::vector<float> buf(n, 0.0f);
+    SynthRng rng(0xF1A5BA46ULL);
+    for (std::size_t i = 0; i < n; ++i) {
+        const float t = static_cast<float>(i) / kSampleRateF;
+        const float crack = rng.nextSigned() * attackDecayEnv(t, 0.0008f, 14.0f);
+        const float ring = std::sin(kTwoPi * 3150.0f * t) * attackDecayEnv(t, 0.004f, 3.5f) * 0.35f;
+        buf[i] = crack * 1.3f + ring;
+    }
+    return finalizeBuffer(buf, 0.92f, 1.6f, false, 0.001f, 0.05f);
+}
+
+PcmBuffer synthStoneScrape() {
+    constexpr float kDur = 0.6f;
+    const std::size_t n = static_cast<std::size_t>(kDur * kSampleRateF);
+    std::vector<float> buf(n, 0.0f);
+    SynthRng rng(0x57A2E013ULL);
+    Biquad grit;
+    grit.setBandPass(520.0f, 1.4f);
+    for (std::size_t i = 0; i < n; ++i) {
+        const float t = static_cast<float>(i) / kSampleRateF;
+        const float grain = 0.6f + 0.4f * std::sin(kTwoPi * 23.0f * t);
+        buf[i] = grit.process(rng.nextSigned()) * grain * std::sin(kTwoPi * 0.5f * t / kDur);
+    }
+    return finalizeBuffer(buf, 0.55f, 1.2f, false, 0.02f, 0.08f);
+}
+
 PcmBuffer synthDoorBash() {
     constexpr float kDur = 0.78f;
     const std::size_t n = static_cast<std::size_t>(kDur * kSampleRateF);
@@ -2117,6 +2146,8 @@ const char* soundIdToFilename(SoundId id) {
         case SoundId::VaultOpen:        return "vault_open.wav";
         case SoundId::LoreTapeStatic:   return "lore_tape_static.wav";
         case SoundId::LoreDistantMorse: return "lore_distant_morse.wav";
+        case SoundId::FlashbangBang:    return "flashbang_bang.wav";
+        case SoundId::StoneScrape:      return "stone_scrape.wav";
         case SoundId::Count:
         default:                        return "";
     }
@@ -2168,6 +2199,8 @@ PcmBuffer synthesizeSound(SoundId id) {
         case SoundId::VaultOpen:        return synthVaultOpen();
         case SoundId::LoreTapeStatic:   return synthLoreTapeStatic();
         case SoundId::LoreDistantMorse: return synthLoreDistantMorse();
+        case SoundId::FlashbangBang:    return synthFlashbangBang();
+        case SoundId::StoneScrape:      return synthStoneScrape();
         case SoundId::Count:
         default: {
             PcmBuffer empty;

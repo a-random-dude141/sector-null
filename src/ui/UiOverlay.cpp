@@ -1,6 +1,8 @@
 #include "ui/UiOverlay.hpp"
 
 #include "core/Math.hpp"
+#include "ui/InputNames.hpp"
+#include "ui/UiStyle.hpp"
 
 #include <SDL3/SDL_timer.h>
 
@@ -12,42 +14,11 @@
 
 namespace horror {
 
+using namespace uistyle;
+
 namespace {
 
-constexpr glm::vec4 kColWhite{0.92f, 0.94f, 0.90f, 1.0f};
-constexpr glm::vec4 kColMuted{0.60f, 0.65f, 0.62f, 1.0f};
-constexpr glm::vec4 kColDim{0.42f, 0.46f, 0.45f, 0.95f};
-constexpr glm::vec4 kColRed{0.94f, 0.18f, 0.16f, 1.0f};
-constexpr glm::vec4 kColAmber{0.95f, 0.72f, 0.22f, 1.0f};
-constexpr glm::vec4 kColCyan{0.25f, 0.88f, 0.94f, 1.0f};
-constexpr glm::vec4 kColGreen{0.26f, 0.94f, 0.46f, 1.0f};
-constexpr glm::vec4 kColLime{0.42f, 1.00f, 0.34f, 1.0f};
-constexpr glm::vec4 kColMagenta{0.94f, 0.24f, 0.92f, 1.0f};
-constexpr glm::vec4 kColHostGlow{0.20f, 1.00f, 0.55f, 1.0f};
-constexpr glm::vec4 kColClientGlow{1.00f, 0.62f, 0.18f, 1.0f};
-
-constexpr glm::vec4 kPanelBg{0.03f, 0.04f, 0.05f, 0.84f};
-constexpr glm::vec4 kPanelBorder{0.34f, 0.44f, 0.42f, 0.90f};
-constexpr glm::vec4 kRowBg{0.07f, 0.09f, 0.11f, 0.72f};
-constexpr glm::vec4 kRowSelectedBg{0.14f, 0.24f, 0.22f, 0.92f};
-constexpr glm::vec4 kRowSelectedBorder{0.34f, 0.92f, 0.68f, 0.95f};
-
 constexpr std::size_t kMaxVisibleLanLobbies = 4u;
-
-float computeUiScale(int viewportW, int viewportH) noexcept {
-    const float sx = static_cast<float>(viewportW) / 1280.0f;
-    const float sy = static_cast<float>(viewportH) / 720.0f;
-    return clamp(std::min(sx, sy), 0.65f, 1.85f);
-}
-
-std::string formatClock(float seconds) {
-    const int totalSec = std::max(0, static_cast<int>(std::floor(seconds)));
-    const int mins = totalSec / 60;
-    const int secs = totalSec % 60;
-    char buf[32];
-    std::snprintf(buf, sizeof(buf), "%02d:%02d", mins, secs);
-    return std::string(buf);
-}
 
 std::string formatFloat1(float val) {
     char buf[32];
@@ -130,6 +101,9 @@ const char* noiseTypeLabel(NoiseType type) noexcept {
         case NoiseType::WalkieTalkie:      return "FUNKGERÄT";
         case NoiseType::RadioPing:         return "FUNK-PING";
         case NoiseType::SoloOverrideAlarm: return "OVERRIDE-ALARM";
+        case NoiseType::DecoyBeep:         return "KÖDER";
+        case NoiseType::FlashbangBang:     return "BLENDGRANATE";
+        case NoiseType::AlarmSiren:        return "SIRENE";
     }
     return "STILL";
 }
@@ -331,7 +305,7 @@ int UiOverlay::menuItemCount(const GameSession& session, const CoopUiState& coop
     switch (state) {
         case GameState::Title:
             if (!coopUi.inCoopLobby) {
-                return 6; // Karte, Modus, Seed, Start SP, Co-op Server, Quit
+                return 8; // Karte, Modus, Seed, Start SP, Co-op Server, Statistik, Steuerung, Quit
             }
             if (isConnectedServerLobby(coopUi)) {
                 return 6; // Karte, Modus, Seed, Bereit/Nicht Bereit, Run Starten, Trennen
@@ -340,7 +314,7 @@ int UiOverlay::menuItemCount(const GameSession& session, const CoopUiState& coop
                 return 3 + lanCount; // Server IP:Port, Verbinden/Abbrechen, [LAN 0..k-1], Zurück
             }
         case GameState::Paused:
-            return session.isCoop() ? 9 : 7;
+            return session.isCoop() ? 10 : 8;
         case GameState::Dead:
         case GameState::Escaped:
             if (session.isCoop()) {
@@ -368,6 +342,7 @@ void UiOverlay::syncMenuContext(const GameSession& session, const CoopUiState& c
         lastIsCoop_ = isCoop;
         lastInCoopLobby_ = inLobby;
         lastConnectedServerLobby_ = connectedLobby;
+        closeSubScreen();
 
         if (state == GameState::Title) {
             if (!inLobby) {
@@ -494,11 +469,13 @@ std::vector<UiOverlay::MenuWidget> UiOverlay::computeWidgets(const GameSession& 
             curY += 44.0f * s + 14.0f * s;
         }
 
-        // 5: BEENDEN
-        {
+        // 5..7: STATISTIK, STEUERUNG, BEENDEN
+        for (int i = 0; i < 3; ++i) {
+            const float gap = 10.0f * s;
+            const float btnW = (rowW - 2.0f * gap) / 3.0f;
             MenuWidget mw{};
-            mw.index = 5;
-            mw.bounds = {rowX, curY, rowW, rowH};
+            mw.index = 5 + i;
+            mw.bounds = {rowX + static_cast<float>(i) * (btnW + gap), curY, btnW, rowH};
             widgets.push_back(mw);
         }
     } else if (state == GameState::Title && coopUi.inCoopLobby) {
@@ -626,7 +603,7 @@ std::vector<UiOverlay::MenuWidget> UiOverlay::computeWidgets(const GameSession& 
     } else if (state == GameState::Paused) {
         if (!session.isCoop()) {
             const float panelW = std::min(w - 48.0f * s, 600.0f * s);
-            const float panelH = std::min(h - 60.0f * s, 500.0f * s);
+            const float panelH = std::min(h - 60.0f * s, 552.0f * s);
             const float panelX = (w - panelW) * 0.5f;
             const float panelY = (h - panelH) * 0.5f;
 
@@ -637,7 +614,7 @@ std::vector<UiOverlay::MenuWidget> UiOverlay::computeWidgets(const GameSession& 
             const float gap = 10.0f * s;
             float curY = panelY + 86.0f * s;
 
-            for (int i = 0; i < 7; ++i) {
+            for (int i = 0; i < 8; ++i) {
                 MenuWidget mw{};
                 mw.index = i;
                 mw.bounds = {rowX, curY, rowW, rowH};
@@ -668,7 +645,7 @@ std::vector<UiOverlay::MenuWidget> UiOverlay::computeWidgets(const GameSession& 
             const float gap = 7.0f * s;
             float curY = panelY + 84.0f * s;
 
-            for (int i = 0; i < 9; ++i) {
+            for (int i = 0; i < 10; ++i) {
                 MenuWidget mw{};
                 mw.index = i;
                 mw.bounds = {rowX, curY, rowW, rowH};
@@ -1043,6 +1020,11 @@ UiAction UiOverlay::activateMenuItem(const GameSession& session,
                 action.playClickSound = true;
                 return action;
             case 5:
+            case 6:
+                openSubScreen(index == 5 ? UiSubScreen::Stats : UiSubScreen::Controls);
+                action.playClickSound = true;
+                return action;
+            case 7:
                 action.type = UiActionType::Quit;
                 action.playClickSound = true;
                 return action;
@@ -1138,10 +1120,14 @@ UiAction UiOverlay::activateMenuItem(const GameSession& session,
                 case 4:
                     return adjustMenuItem(session, coopUi, index, +1, settings);
                 case 5:
-                    action.type = UiActionType::RestartSameSeed;
+                    openSubScreen(UiSubScreen::Controls);
                     action.playClickSound = true;
                     return action;
                 case 6:
+                    action.type = UiActionType::RestartSameSeed;
+                    action.playClickSound = true;
+                    return action;
+                case 7:
                     action.type = UiActionType::ReturnToTitle;
                     action.playClickSound = true;
                     return action;
@@ -1163,6 +1149,10 @@ UiAction UiOverlay::activateMenuItem(const GameSession& session,
                 case 7:
                     return adjustMenuItem(session, coopUi, index, +1, settings);
                 case 8:
+                    openSubScreen(UiSubScreen::Controls);
+                    action.playClickSound = true;
+                    return action;
+                case 9:
                     action.type = UiActionType::DisconnectToTitle;
                     action.playClickSound = true;
                     return action;
@@ -1237,6 +1227,10 @@ UiAction UiOverlay::handleEvent(const SDL_Event& event,
     UiAction action{};
     const GameState state = session.state();
     syncMenuContext(session, coopUi);
+
+    if (subScreen_ != UiSubScreen::None) {
+        return handleSubScreenEvent(event, settings, viewportW, viewportH, mouseScaleX, mouseScaleY);
+    }
 
     const int itemCount = menuItemCount(session, coopUi);
     if (itemCount <= 0) {
@@ -1425,6 +1419,35 @@ UiAction UiOverlay::handleEvent(const SDL_Event& event,
     return action;
 }
 
+std::string UiOverlay::buildTitleLegend(const InputBindings& b) const {
+    if (gamepadActive_) {
+        const auto pad = [&](InputAction a) { return padDisplayName(b.padButton(a)); };
+        return "L-STICK BEWEGEN | R-STICK UMSEHEN | " + pad(InputAction::Sprint) + " SPRINT | " +
+               pad(InputAction::Crouch) + " SCHLEICHEN | " + pad(InputAction::Flashlight) + " LAMPE | " +
+               pad(InputAction::Glowstick) + " KNICKLICHT | " + pad(InputAction::Interact) +
+               " INTERAGIEREN | START PAUSE";
+    }
+    const auto key = [&](InputAction a) { return keyDisplayName(b.key(a)); };
+    std::string move;
+    for (const InputAction a : {InputAction::Forward, InputAction::Left, InputAction::Back, InputAction::Right}) {
+        const std::string name = key(a);
+        move += (name.size() > 1 && !move.empty() ? "/" : "") + name;
+    }
+    return move + " BEWEGEN | " + key(InputAction::Sprint) + " SPRINT | " + key(InputAction::Crouch) +
+           " SCHLEICHEN | " + key(InputAction::Flashlight) + " LAMPE | " + key(InputAction::Glowstick) +
+           " KNICKLICHT | " + key(InputAction::Interact) + " INTERAGIEREN | ESC PAUSE | F3 DEBUG";
+}
+
+std::string UiOverlay::endScreenTimeText(float elapsedSec) const {
+    std::string text = formatClock(elapsedSec);
+    if (newRecord_) {
+        text += " | NEUER REKORD!";
+    } else if (bestEscapeSec_ > 0.0f) {
+        text += " | BESTZEIT " + formatClock(bestEscapeSec_);
+    }
+    return text;
+}
+
 void UiOverlay::drawPanel(float x, float y, float w, float h,
                           const glm::vec4& bg, const glm::vec4& border, float borderThickness) {
     batch_.drawRect(x, y, w, h, bg);
@@ -1476,8 +1499,7 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
     const float s = computeUiScale(viewportW, viewportH);
 
     // Bottom compact control legend bar
-    const std::string legend =
-        "WASD BEWEGEN | SHIFT SPRINT | CTRL SCHLEICHEN | F LAMPE | G KNICKLICHT | E INTERAGIEREN | ESC PAUSE | F3 DEBUG";
+    const std::string& legend = titleLegend_;
     float legendScale = 1.25f * s;
     const float maxLegendW = w - 40.0f * s;
     const float rawLegendW = batch_.measureTextWidth(legend, legendScale);
@@ -1571,7 +1593,17 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
             continue;
         }
 
-        if (mw.index == 5) {
+        if (mw.index == 5 || mw.index == 6) {
+            drawPanel(mw.bounds.x, mw.bounds.y, mw.bounds.w, mw.bounds.h,
+                      bg, border, sel ? 2.0f * s : 1.5f * s);
+            const float textY = mw.bounds.y + (mw.bounds.h - UiBatchRenderer::glyphHeight(labelScale)) * 0.5f;
+            batch_.drawTextCentered(mw.bounds.x + mw.bounds.w * 0.5f, textY, labelScale,
+                                    mw.index == 5 ? "STATISTIK" : "STEUERUNG",
+                                    sel ? kColWhite : kColMuted);
+            continue;
+        }
+
+        if (mw.index == 7) {
             // BEENDEN button
             const glm::vec4 quitBg = sel
                 ? glm::vec4(0.30f, 0.10f, 0.10f, 0.92f)
@@ -2207,6 +2239,11 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
         batch_.drawRect(w - edgeThick, edgeThick, edgeThick, h - edgeThick * 2.0f, crimson);
     }
 
+    // Flashbang white-out
+    if (const float glare = session.flashGlare(); glare > 0.0f) {
+        batch_.drawRect(0.0f, 0.0f, w, h, glm::vec4(1.0f, 1.0f, 0.98f, glare * 0.96f));
+    }
+
     drawCamcorderCorners(viewportW, viewportH, 0.46f);
 
     const float padX = 36.0f * s;
@@ -2607,6 +2644,11 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
             batch_.drawText(baseX, curY, labelScale, gsText,
                             (gs > 0) ? kColWhite : kColDim);
             batch_.drawText(baseX, curY, labelScale, "■", pipCol);
+            const std::string gadgetText = "KÖDER x" + std::to_string(player.decoys()) +
+                                           " [X]  BLEND x" + std::to_string(player.flashbangs()) + " [T]";
+            batch_.drawText(baseX + batch_.measureTextWidth(gsText, labelScale) + 22.0f * s, curY,
+                            labelScale, gadgetText,
+                            (player.decoys() + player.flashbangs() > 0) ? kColAmber : kColDim);
             curY -= (UiBatchRenderer::lineHeight(labelScale) + 26.0f * s);
         }
 
@@ -2838,7 +2880,7 @@ void UiOverlay::renderPauseMenu(const GameSession& session,
     drawCamcorderCorners(viewportW, viewportH, 0.35f);
 
     const float panelW = std::min(w - 48.0f * s, isCoop ? 640.0f * s : 600.0f * s);
-    const float panelH = std::min(h - (isCoop ? 44.0f : 60.0f) * s, isCoop ? 548.0f * s : 500.0f * s);
+    const float panelH = std::min(h - (isCoop ? 44.0f : 60.0f) * s, isCoop ? 548.0f * s : 552.0f * s);
     const float panelX = (w - panelW) * 0.5f;
     const float panelY = (h - panelH) * 0.5f;
 
@@ -2870,17 +2912,18 @@ void UiOverlay::renderPauseMenu(const GameSession& session,
     const float labelScale = (isCoop ? 1.38f : 1.48f) * s;
     const float valScale = labelScale;
 
-    static constexpr const char* kSpLabels[7] = {
+    static constexpr const char* kSpLabels[8] = {
         "FORTSETZEN",
         "MAUS-EMPFINDLICHKEIT",
         "LAUTSTÄRKE",
         "VHS-INTENSITÄT",
         "PS1 VERTEX-JITTER",
+        "STEUERUNG",
         "NEUSTART (GLEICHER SEED)",
         "HAUPTMENÜ"
     };
 
-    static constexpr const char* kCoopLabels[9] = {
+    static constexpr const char* kCoopLabels[10] = {
         "FORTSETZEN",
         "MAUS-EMPFINDLICHKEIT",
         "LAUTSTÄRKE",
@@ -2889,12 +2932,13 @@ void UiOverlay::renderPauseMenu(const GameSession& session,
         "VOICE-LAUTSTÄRKE",
         "VHS-INTENSITÄT",
         "PS1 VERTEX-JITTER",
+        "STEUERUNG",
         "VERBINDUNG TRENNEN"
     };
 
     for (const auto& mw : widgets) {
         const bool sel = (mw.index == selectedIndex_);
-        const bool isDisconnectRow = isCoop && (mw.index == 8);
+        const bool isDisconnectRow = isCoop && (mw.index == 9);
         const glm::vec4 bg = isDisconnectRow
             ? (sel ? glm::vec4(0.32f, 0.10f, 0.10f, 0.94f) : kRowBg)
             : (sel ? kRowSelectedBg : kRowBg);
@@ -3065,7 +3109,7 @@ void UiOverlay::renderDeathScreen(const GameSession& session,
         drawStatRow(p1Tag, lifeStateGermanOutcome(session.player(0).lifeState(), false), kColRed);
         drawStatRow(p2Tag, lifeStateGermanOutcome(session.player(1).lifeState(), false), kColRed);
     }
-    drawStatRow("ZEIT", formatClock(session.elapsedTime()), kColWhite);
+    drawStatRow("ZEIT", endScreenTimeText(session.elapsedTime()), newRecord_ ? kColAmber : kColWhite);
     drawStatRow("ENERGIEKERNE",
                 std::to_string(session.coresCollected()) + " / " + std::to_string(session.coresRequired()),
                 kColCyan);
@@ -3165,7 +3209,7 @@ void UiOverlay::renderVictoryScreen(const GameSession& session,
                     (p1Life == PlayerLifeState::Alive) ? kColGreen : kColRed);
     }
     const int restBat = static_cast<int>(std::round(clamp(session.localPlayer().battery(), 0.0f, 100.0f)));
-    drawStatRow("ZEIT", formatClock(session.elapsedTime()), kColWhite);
+    drawStatRow("ZEIT", endScreenTimeText(session.elapsedTime()), newRecord_ ? kColAmber : kColWhite);
     drawStatRow("ENERGIEKERNE",
                 std::to_string(session.coresCollected()) + " / " + std::to_string(session.coresRequired()),
                 kColCyan);
@@ -3576,46 +3620,69 @@ void UiOverlay::render(const GameSession& session,
     }
 
     syncMenuContext(session, coopUi);
+    titleLegend_ = buildTitleLegend(settings.bindings);
+    batch_.setTextFilter([this, &settings](const std::string& text) {
+        return substitutePromptTokens(text, [&](InputAction a) {
+            return gamepadActive_ ? padDisplayName(settings.bindings.padButton(a))
+                                  : keyDisplayName(settings.bindings.key(a));
+        });
+    });
     batch_.begin(viewportW, viewportH);
 
-    switch (session.state()) {
-        case GameState::Title:
-            if (coopUi.inCoopLobby) {
-                renderCoopLobbyScreen(session, coopUi, viewportW, viewportH);
-            } else {
-                renderTitleScreen(session, viewportW, viewportH);
-            }
-            break;
+    const bool subScreenOpen = subScreen_ != UiSubScreen::None;
+    if (subScreenOpen) {
+        if (subScreen_ == UiSubScreen::Controls) {
+            renderControlsScreen(settings, viewportW, viewportH);
+        } else {
+            renderStatsScreen(viewportW, viewportH);
+        }
+    } else {
+        switch (session.state()) {
+            case GameState::Title:
+                if (coopUi.inCoopLobby) {
+                    renderCoopLobbyScreen(session, coopUi, viewportW, viewportH);
+                } else {
+                    renderTitleScreen(session, viewportW, viewportH);
+                }
+                break;
 
-        case GameState::Playing:
-            renderPlayingHud(session, coopUi, viewportW, viewportH);
-            if (settings.showDebugOverlay) {
-                renderDebugOverlay(session, coopUi, viewportW, viewportH, fps, activeLightCount);
-            }
-            break;
+            case GameState::Playing:
+                renderPlayingHud(session, coopUi, viewportW, viewportH);
+                if (settings.showDebugOverlay) {
+                    renderDebugOverlay(session, coopUi, viewportW, viewportH, fps, activeLightCount);
+                }
+                break;
 
-        case GameState::Paused:
-            renderPlayingHud(session, coopUi, viewportW, viewportH);
-            if (settings.showDebugOverlay) {
-                renderDebugOverlay(session, coopUi, viewportW, viewportH, fps, activeLightCount);
-            }
-            renderPauseMenu(session, settings, coopUi, viewportW, viewportH);
-            break;
+            case GameState::Paused:
+                renderPlayingHud(session, coopUi, viewportW, viewportH);
+                if (settings.showDebugOverlay) {
+                    renderDebugOverlay(session, coopUi, viewportW, viewportH, fps, activeLightCount);
+                }
+                renderPauseMenu(session, settings, coopUi, viewportW, viewportH);
+                break;
 
-        case GameState::Jumpscare:
-            renderJumpscareOverlay(session, viewportW, viewportH);
-            break;
+            case GameState::Jumpscare:
+                renderJumpscareOverlay(session, viewportW, viewportH);
+                break;
 
-        case GameState::Dead:
-            renderDeathScreen(session, coopUi, viewportW, viewportH);
-            break;
+            case GameState::Dead:
+                renderDeathScreen(session, coopUi, viewportW, viewportH);
+                break;
 
-        case GameState::Escaped:
-            renderVictoryScreen(session, coopUi, viewportW, viewportH);
-            break;
+            case GameState::Escaped:
+                renderVictoryScreen(session, coopUi, viewportW, viewportH);
+                break;
+        }
+    }
+
+    if (cursorVisible_ && session.state() != GameState::Playing && session.state() != GameState::Jumpscare) {
+        const float s = computeUiScale(viewportW, viewportH);
+        batch_.drawRect(cursorX_ - 11.0f * s, cursorY_ - 2.0f * s, 22.0f * s, 4.0f * s, kColAmber);
+        batch_.drawRect(cursorX_ - 2.0f * s, cursorY_ - 11.0f * s, 4.0f * s, 22.0f * s, kColAmber);
     }
 
     batch_.end();
+    batch_.setTextFilter({});
 }
 
 } // namespace horror

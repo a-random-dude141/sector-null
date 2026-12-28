@@ -128,6 +128,8 @@ void Player::initAtSpawn(const BunkerMap& map,
     flickerClock_ = 0.0f;
 
     glowsticks_ = config.startGlowsticks;
+    decoys_ = 1;
+    flashbangs_ = 0;
 
     inLocker_ = false;
     activeLockerId_ = -1;
@@ -375,6 +377,33 @@ void Player::update(float dt,
                 noiseBus, soundEvents, true, false);
         } else {
             interactables.dropGlowstick(spawnOrigin, throwVel, noiseBus, soundEvents);
+        }
+    }
+
+    // 3b. Throwables: noise decoy & flashbang (never from a locker, downed or dead)
+    if (lifeState_ == PlayerLifeState::Alive && !inLocker_) {
+        const auto throwItem = [&](int& count, ProjectileKind kind) {
+            if (count <= 0) {
+                return;
+            }
+            --count;
+            const glm::vec3 fwd = forwardDir();
+            const glm::vec3 eye = eyePosition();
+            // Stay in front of walls and closed doors right before the thrower
+            const float wallDist = Pathfinder::raycastWallDistance(map, closedDoorMask, eye, fwd, 0.60f);
+            const float reach = (wallDist < 0.45f) ? std::max(0.0f, wallDist - 0.20f) : 0.34f;
+            const glm::vec3 origin = eye - glm::vec3(0.0f, 0.20f, 0.0f) + fwd * reach;
+            interactables.throwProjectile(origin,
+                                          fwd * 8.5f + glm::vec3(0.0f, 1.8f, 0.0f),
+                                          kind,
+                                          static_cast<uint8_t>(playerIndex_),
+                                          soundEvents);
+        };
+        if (input.decoyPressed) {
+            throwItem(decoys_, ProjectileKind::Decoy);
+        }
+        if (input.flashbangPressed) {
+            throwItem(flashbangs_, ProjectileKind::Flashbang);
         }
     }
 
@@ -753,6 +782,11 @@ void Player::setNetworkState(const glm::vec3& pos,
 
 void Player::addBattery(float percent) {
     battery_ = clamp(battery_ + percent, 0.0f, 100.0f);
+}
+
+void Player::setThrowables(int decoys, int flashbangs) noexcept {
+    decoys_ = clamp(decoys, 0, MAX_THROWABLES_PER_TYPE);
+    flashbangs_ = clamp(flashbangs, 0, MAX_THROWABLES_PER_TYPE);
 }
 
 void Player::addGlowsticks(int count) {

@@ -39,6 +39,10 @@ bool Monster::canSeePlayer(const Player& player,
     const float dist = std::hypot(dx, dz);
     const bool brightFlashlight = player.flashlightOn() && !player.emergencyLightActive();
 
+    if (type == MonsterType::Watcher) {
+        return dist <= WATCHER_SIGHT_RANGE && Pathfinder::hasLineOfSight(map, closedDoorMask, pos, playerPos);
+    }
+
     if (type == MonsterType::Listener) {
         // Listener is nearly blind: detects direct close flashlight or immediate body contact.
         const float maxRange = brightFlashlight
@@ -106,6 +110,14 @@ bool Monster::canHearNoise(const NoiseEvent& evt,
         *outDistance = dist;
     }
 
+    const bool isGadgetNoise = evt.type == NoiseType::DecoyBeep ||
+                               evt.type == NoiseType::FlashbangBang ||
+                               evt.type == NoiseType::AlarmSiren;
+
+    if (type == MonsterType::Watcher) {
+        return (isGadgetNoise || evt.loudness >= 0.6f) && dist <= evt.radius * 0.70f * balance.hearingScale;
+    }
+
     if (type == MonsterType::Sentinel) {
         // Sentinel reacts moderately to loud noises (Sprint, Doors, CorePickup, LockerUse, loud Voice/Radio).
         const bool isLoudNoise =
@@ -118,7 +130,7 @@ bool Monster::canHearNoise(const NoiseEvent& evt,
             evt.type == NoiseType::WalkieTalkie ||
             evt.type == NoiseType::RadioPing ||
             evt.type == NoiseType::SoloOverrideAlarm;
-        if (!isLoudNoise) {
+        if (!isLoudNoise && !isGadgetNoise) {
             return false;
         }
         return dist <= evt.radius * SENTINEL_HEARING_SCALE * balance.hearingScale;
@@ -133,7 +145,7 @@ bool Monster::canHearNoise(const NoiseEvent& evt,
             evt.type == NoiseType::WalkieTalkie ||
             evt.type == NoiseType::RadioPing ||
             evt.type == NoiseType::SoloOverrideAlarm;
-        if (!isLoudNoise) {
+        if (!isLoudNoise && !isGadgetNoise) {
             return false;
         }
         return dist <= evt.radius * MIMIC_HEARING_SCALE * balance.hearingScale;

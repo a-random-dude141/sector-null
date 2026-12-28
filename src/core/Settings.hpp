@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/InputBindings.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -15,6 +17,10 @@ struct GameSettings {
     bool invertY = false;
     bool showDebugOverlay = false;
 
+    // Controls
+    float gamepadSensitivity = 1.0f; // right stick look speed multiplier
+    InputBindings bindings{};
+
     // Co-op voice & networking settings
     float micThreshold = 0.020f;
     float voiceVolume = 1.20f;
@@ -28,6 +34,8 @@ struct GameSettings {
         masterVolume = std::clamp(masterVolume, 0.0f, 1.0f);
         vhsIntensity = std::clamp(vhsIntensity, 0.0f, 2.0f);
         fovDegrees = std::clamp(fovDegrees, 55.0f, 100.0f);
+        gamepadSensitivity = std::clamp(gamepadSensitivity, 0.25f, 3.0f);
+        bindings.sanitize();
         micThreshold = std::clamp(micThreshold, 0.005f, 0.35f);
         voiceVolume = std::clamp(voiceVolume, 0.0f, 3.0f);
         if (coopPort == 0) {

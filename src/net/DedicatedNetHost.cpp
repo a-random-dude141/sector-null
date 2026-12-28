@@ -44,6 +44,8 @@ bool DedicatedNetHost::start(uint16_t port,
     receivedVoiceMetrics_.clear();
     recentConnects_.clear();
     recentDisconnects_.clear();
+    recentReconnects_.clear();
+    reservations_ = {};
     stats_ = NetStats{};
 
     difficulty_ = difficulty;
@@ -79,6 +81,8 @@ void DedicatedNetHost::stop(bool sendDisconnectNotice) {
     for (auto& slot : slots_) {
         slot.reset();
     }
+    reservations_ = {};
+    recentReconnects_.clear();
     inMatch_ = false;
 }
 
@@ -92,6 +96,10 @@ void DedicatedNetHost::setLobbyMetadata(uint8_t difficulty,
         challengeMode_ = challengeMode;
     }
     seed_ = seed;
+    if (!inMatch || !inMatch_) {
+        reservations_ = {};
+        recentReconnects_.clear();
+    }
     inMatch_ = inMatch;
     if (!serverName.empty()) {
         serverName_ = serverName;
@@ -147,6 +155,10 @@ void DedicatedNetHost::update(float dt) {
         }
     }
 
+    for (Reservation& res : reservations_) {
+        res.remainingSec = std::max(0.0f, res.remainingSec - safeDt);
+    }
+
     // Per-slot timeout, reliable retransmission, and RTT ping heartbeat.
     for (int s = 0; s < MAX_SLOTS; ++s) {
         SlotState& slot = slots_[static_cast<size_t>(s)];
@@ -158,6 +170,10 @@ void DedicatedNetHost::update(float dt) {
             slot.timeoutTimer += safeDt;
         }
         if (slot.timeoutTimer >= CONNECTION_TIMEOUT_SEC) {
+            if (inMatch_ && slot.clientNonce != 0u) {
+                reservations_[static_cast<size_t>(s)] = Reservation{
+                    slot.clientNonce, slot.handledResumeAttempt, slot.callsign, RECONNECT_GRACE_SEC};
+            }
             disconnectSlotInternal(s, /*recordDisconnect=*/true);
             continue;
         }
@@ -318,6 +334,17 @@ std::vector<int> DedicatedNetHost::consumeDisconnects() {
     return out;
 }
 
+std::vector<int> DedicatedNetHost::consumeReconnects() {
+    std::vector<int> out;
+    out.swap(recentReconnects_);
+    return out;
+}
+
+bool DedicatedNetHost::hasReservations() const noexcept {
+    return std::any_of(reservations_.begin(), reservations_.end(),
+                       [](const Reservation& r) { return r.remainingSec > 0.0f; });
+}
+
 bool DedicatedNetHost::isSlotConnected(int slot) const noexcept {
     if (!isValidSlot(slot)) {
         return false;
@@ -378,6 +405,58 @@ int DedicatedNetHost::findFirstFreeSlot() const noexcept {
         }
     }
     return -1;
+}
+
+void DedicatedNetHost::occupySlot(int slotIdx,
+                                  const NetEndpoint& ep,
+                                  const NetHello& hello,
+                                  uint64_t nowUs) {
+    const std::string callsign = hello.callsign.empty()
+        ? ("AGENT-" + std::to_string(slotIdx + 1))
+        : hello.callsign;
+    SlotState& st = slots_[static_cast<size_t>(slotIdx)];
+    st.reset();
+    st.connected = true;
+    st.endpoint = ep;
+    st.clientNonce = hello.clientNonce;
+    st.handledResumeAttempt = hello.resumeAttempt;
+    st.callsign = callsign;
+    st.lastPacketTimeUs = nowUs;
+    st.pingTimer = 0.25f;
+    reservations_[static_cast<size_t>(slotIdx)] = Reservation{};
+    sendWelcomeNow(slotIdx);
+}
+
+std::optional<int> DedicatedNetHost::handleResumeHello(const NetHello& hello,
+                                                       const NetEndpoint& sender,
+                                                       uint64_t nowUs) {
+    const int owner = findSlotByEndpoint(sender);
+    for (int s = 0; s < MAX_SLOTS; ++s) {
+        SlotState& st = slots_[static_cast<size_t>(s)];
+        const Reservation& res = reservations_[static_cast<size_t>(s)];
+        const bool live = st.connected && st.clientNonce == hello.clientNonce;
+        const bool reserved = !st.connected && res.remainingSec > 0.0f && res.clientNonce == hello.clientNonce;
+        if (!live && !reserved) {
+            continue;
+        }
+        // Stale attempts (delayed datagrams) and endpoints owned by the other player are ignored.
+        const uint32_t handled = live ? st.handledResumeAttempt : res.handledResumeAttempt;
+        if (hello.resumeAttempt < handled || (isValidSlot(owner) && owner != s)) {
+            return -1;
+        }
+        if (live && hello.resumeAttempt == handled) {
+            // Duplicate of an attempt already handled: resend Welcome, never reset twice.
+            st.endpoint = sender;
+            st.timeoutTimer = 0.0f;
+            st.lastPacketTimeUs = nowUs;
+            sendWelcomeNow(s);
+            return s;
+        }
+        occupySlot(s, sender, hello, nowUs);
+        (inMatch_ ? recentReconnects_ : recentConnects_).push_back(s);
+        return s;
+    }
+    return std::nullopt;
 }
 
 bool DedicatedNetHost::sendPacketRaw(const NetEndpoint& dest,
@@ -469,6 +548,13 @@ int DedicatedNetHost::handleIncomingPacket(const uint8_t* data, size_t len, cons
             return -1;
         }
 
+        if (hello.resumeAttempt > 0u && hello.clientNonce != 0u) {
+            const std::optional<int> resumed = handleResumeHello(hello, sender, nowUs);
+            if (resumed.has_value()) {
+                return *resumed;
+            }
+        }
+
         const int existingSlot = findSlotByEndpoint(sender);
         if (isValidSlot(existingSlot)) {
             SlotState& st = slots_[static_cast<size_t>(existingSlot)];
@@ -481,16 +567,7 @@ int DedicatedNetHost::handleIncomingPacket(const uint8_t* data, size_t len, cons
             }
             if (!inMatch_) {
                 // Same endpoint reconnected cleanly while in Lobby.
-                st.reset();
-                st.connected = true;
-                st.endpoint = sender;
-                st.clientNonce = hello.clientNonce;
-                st.callsign = hello.callsign.empty()
-                    ? ("AGENT-" + std::to_string(existingSlot + 1))
-                    : hello.callsign;
-                st.lastPacketTimeUs = nowUs;
-                st.pingTimer = 0.25f;
-                sendWelcomeNow(existingSlot);
+                occupySlot(existingSlot, sender, hello, nowUs);
                 recentConnects_.push_back(existingSlot);
                 return existingSlot;
             }
@@ -506,17 +583,7 @@ int DedicatedNetHost::handleIncomingPacket(const uint8_t* data, size_t len, cons
             return -1;
         }
 
-        SlotState& st = slots_[static_cast<size_t>(freeSlot)];
-        st.reset();
-        st.connected = true;
-        st.endpoint = sender;
-        st.clientNonce = hello.clientNonce;
-        st.callsign = hello.callsign.empty()
-            ? ("AGENT-" + std::to_string(freeSlot + 1))
-            : hello.callsign;
-        st.lastPacketTimeUs = nowUs;
-        st.pingTimer = 0.25f;
-        sendWelcomeNow(freeSlot);
+        occupySlot(freeSlot, sender, hello, nowUs);
         recentConnects_.push_back(freeSlot);
         return freeSlot;
     }

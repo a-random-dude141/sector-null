@@ -16,6 +16,7 @@ inline constexpr float PLAYER_EYE_HEIGHT_CROUCH = 1.05f;
 inline constexpr float PLAYER_EYE_HEIGHT_DOWNED = 0.42f;
 inline constexpr float PLAYER_RADIUS = 0.38f;
 inline constexpr float DEFAULT_CLOSED_DOOR_PENALTY = 4.0f;
+inline constexpr int MAX_THROWABLES_PER_TYPE = 3;
 
 inline constexpr glm::vec3 COOP_HOST_GLOWSTICK_COLOR{0.20f, 1.00f, 0.55f};
 inline constexpr glm::vec3 COOP_CLIENT_GLOWSTICK_COLOR{1.00f, 0.62f, 0.18f};
@@ -600,13 +601,16 @@ enum class DoorState : uint8_t {
 enum class ItemType : uint8_t {
     EnergyCore = 0,
     Battery,
-    GlowstickPack
+    GlowstickPack,
+    NoiseDecoy,
+    Flashbang
 };
 
 enum class MonsterType : uint8_t {
     Sentinel = 0,
     Listener = 1,
-    Mimic = 2
+    Mimic = 2,
+    Watcher = 3 // UNIT-13 "STARRER": moves only while unobserved
 };
 
 inline constexpr const char* monsterDisplayName(MonsterType type) noexcept {
@@ -614,6 +618,7 @@ inline constexpr const char* monsterDisplayName(MonsterType type) noexcept {
         case MonsterType::Sentinel: return "UNIT-01";
         case MonsterType::Listener: return "SUBJECT-04";
         case MonsterType::Mimic:    return "UNIT-09";
+        case MonsterType::Watcher:  return "UNIT-13";
     }
     return "UNKNOWN";
 }
@@ -653,7 +658,10 @@ enum class NoiseType : uint8_t {
     VoiceLoud,
     WalkieTalkie,
     RadioPing,
-    SoloOverrideAlarm
+    SoloOverrideAlarm,
+    DecoyBeep,
+    FlashbangBang,
+    AlarmSiren
 };
 
 enum class PropType : uint8_t {

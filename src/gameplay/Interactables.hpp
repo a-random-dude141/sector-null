@@ -28,6 +28,7 @@ struct DoorRuntime {
     bool slamClosing = false;
     bool isVaultDoor = false;
     bool vaultUnlocked = false;
+    float jamTimer = 0.0f; // > 0: players cannot open this door (random event)
 
     bool isClosedForMask() const noexcept {
         return (state == DoorState::Closed ||
@@ -59,6 +60,13 @@ struct PickupRuntime {
     float bobPhase = 0.0f;
 };
 
+// Glowsticks and thrown gadgets share one physics list.
+enum class ProjectileKind : uint8_t {
+    Glowstick = 0,
+    Decoy,
+    Flashbang
+};
+
 struct GlowstickRuntime {
     uint16_t id = 0;
     uint8_t ownerId = 0;
@@ -68,6 +76,8 @@ struct GlowstickRuntime {
     glm::vec3 color{0.18f, 1.0f, 0.55f};
     float age = 0.0f;
     bool settled = false;
+    ProjectileKind kind = ProjectileKind::Glowstick;
+    float settleAge = -1.0f; // age at which a decoy started beeping (authoritative only)
 };
 
 struct DualConsoleRuntime {
@@ -170,6 +180,13 @@ public:
                            std::vector<SoundEvent>& soundEvents,
                            bool emitNoise = true,
                            bool soundIs3D = false);
+
+    // Spawns a thrown noise decoy or flashbang (physics only; effects are run by GameSession).
+    void throwProjectile(const glm::vec3& origin,
+                         const glm::vec3& initialVel,
+                         ProjectileKind kind,
+                         uint8_t ownerId,
+                         std::vector<SoundEvent>& soundEvents);
 
     // Marks pickup as collected and returns its ItemType (returns false if invalid/already collected).
     bool collectPickup(int pickupId, ItemType& outType);

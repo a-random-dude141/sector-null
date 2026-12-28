@@ -376,12 +376,28 @@ void DedicatedServer::stepInMatch(float dt) {
         slotInputs_[static_cast<size_t>(slot)].reset();
         LOG_WARN("SERVER", "Slot " << slot << " im Match getrennt [" << netHost_.connectedCount() << "/2]");
     }
-    if (!disconnects.empty()) {
+
+    // A resumed player only needs the running match again; session and partner stay untouched.
+    const std::vector<int> reconnects = netHost_.consumeReconnects();
+    for (int slot : reconnects) {
+        slotInputs_[static_cast<size_t>(slot)].reset();
+        LOG_INFO("SERVER", "Slot " << slot << " wieder verbunden [" << netHost_.connectedCount() << "/2]");
+
+        NetReliableEvent startEv{};
+        startEv.type = NetReliableEventType::StartRun;
+        startEv.actorId = 0u;
+        startEv.subType = static_cast<uint8_t>(session_.difficulty());
+        startEv.modeParam = static_cast<uint8_t>(session_.challengeMode());
+        startEv.param64 = session_.seed();
+        netHost_.sendReliableEventTo(slot, startEv);
+        netHost_.sendWorldSnapshotTo(slot, packWorldSnapshot(session_, ++netSnapshotTick_));
+    }
+    if (!disconnects.empty() || !reconnects.empty()) {
         updateLanBeacon();
-        if (netHost_.connectedCount() == 0) {
-            returnToLobby(/*notifyClients=*/false);
-            return;
-        }
+    }
+    if (netHost_.connectedCount() == 0 && !netHost_.hasReservations()) {
+        returnToLobby(/*notifyClients=*/false);
+        return;
     }
 
     // 2. Check ReturnToLobby requests (from LobbyAction or ReliableEvent).
@@ -407,6 +423,11 @@ void DedicatedServer::stepInMatch(float dt) {
 
     if (wantReturnToLobby) {
         returnToLobby(/*notifyClients=*/true);
+        return;
+    }
+
+    // Nobody connected: freeze the simulation while a seat is reserved.
+    if (netHost_.connectedCount() == 0) {
         return;
     }
 
@@ -443,7 +464,8 @@ void DedicatedServer::stepInMatch(float dt) {
             st.pendingEdgeFlags |= static_cast<uint16_t>(
                 incoming.flags &
                 (INPUT_INTERACT_PRESSED | INPUT_FLASHLIGHT_PRESSED |
-                 INPUT_GLOWSTICK_PRESSED | INPUT_RADIO_PING_PRESSED));
+                 INPUT_GLOWSTICK_PRESSED | INPUT_RADIO_PING_PRESSED |
+                 INPUT_DECOY_PRESSED | INPUT_FLASHBANG_PRESSED));
         } else {
             st.timeSinceInput += dt;
         }
@@ -466,6 +488,8 @@ void DedicatedServer::stepInMatch(float dt) {
             in.flashlightPressed = (st.pendingEdgeFlags & INPUT_FLASHLIGHT_PRESSED) != 0u;
             in.glowstickPressed = (st.pendingEdgeFlags & INPUT_GLOWSTICK_PRESSED) != 0u;
             in.radioPingPressed = (st.pendingEdgeFlags & INPUT_RADIO_PING_PRESSED) != 0u;
+            in.decoyPressed = (st.pendingEdgeFlags & INPUT_DECOY_PRESSED) != 0u;
+            in.flashbangPressed = (st.pendingEdgeFlags & INPUT_FLASHBANG_PRESSED) != 0u;
             st.pendingEdgeFlags = 0u;
 
             Player& pl = session_.player(s);
@@ -611,6 +635,8 @@ NetWorldSnapshot DedicatedServer::packWorldSnapshot(const GameSession& session, 
         ps.fearLevel = session.playerFearLevel(i);
         ps.glowsticks = static_cast<int16_t>(clamp(pl.glowsticks(), 0, 32000));
         ps.activeLockerId = static_cast<int16_t>(pl.activeLockerId());
+        ps.decoys = static_cast<uint8_t>(pl.decoys());
+        ps.flashbangs = static_cast<uint8_t>(pl.flashbangs());
     }
 
     const auto& doors = session.interactables().doors();
@@ -619,6 +645,9 @@ NetWorldSnapshot DedicatedServer::packWorldSnapshot(const GameSession& session, 
         NetDoorState nd{};
         nd.id = static_cast<int16_t>(d.id);
         nd.state = static_cast<uint8_t>(d.state);
+        if (d.jamTimer > 0.0f) {
+            nd.state |= DOOR_STATE_JAMMED_BIT;
+        }
         nd.openAmount = d.openAmount;
         nd.forceProgress = d.forceProgress;
         snap.doors.push_back(nd);
@@ -657,6 +686,8 @@ NetWorldSnapshot DedicatedServer::packWorldSnapshot(const GameSession& session, 
         NetGlowstickState ng{};
         ng.id = g.id;
         ng.flags = (g.settled ? GFLAG_SETTLED : 0u) | (g.isFakeMimic ? GFLAG_FAKE_MIMIC : 0u);
+        if (g.kind == ProjectileKind::Decoy)     ng.flags |= GFLAG_DECOY;
+        if (g.kind == ProjectileKind::Flashbang) ng.flags |= GFLAG_FLASHBANG;
         ng.posX = g.pos.x;
         ng.posY = g.pos.y;
         ng.posZ = g.pos.z;
@@ -687,6 +718,13 @@ NetWorldSnapshot DedicatedServer::packWorldSnapshot(const GameSession& session, 
         nm.mimicRevealProgress = m.mimicRevealProgress;
         snap.monsters.push_back(nm);
     }
+
+    const RandomEventState& event = session.randomEvents().state();
+    snap.eventType = static_cast<uint8_t>(event.type);
+    snap.eventSector = static_cast<uint8_t>(event.sector);
+    snap.eventRemaining = event.remaining;
+    snap.eventX = event.pos.x;
+    snap.eventZ = event.pos.z;
 
     return snap;
 }

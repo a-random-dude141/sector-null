@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,11 @@ public:
     bool init();
     void shutdown() noexcept;
     bool isInitialized() const noexcept { return m_initialized; }
+
+    // Rewrites every drawn and measured string (used for key prompt substitution)
+    void setTextFilter(std::function<std::string(const std::string&)> filter) {
+        m_textFilter = std::move(filter);
+    }
 
     void begin(int viewportW, int viewportH);
     void end();
@@ -85,6 +91,11 @@ private:
                   const glm::vec4& color);
     void emitTextRun(float x, float y, float scale, const std::string& utf8Text, const glm::vec4& color);
 
+    std::string filtered(const std::string& text) const {
+        return (m_textFilter && text.find('[') != std::string::npos) ? m_textFilter(text) : text;
+    }
+
+    std::function<std::string(const std::string&)> m_textFilter;
     Shader m_shader;
     GLuint m_vao = 0;
     GLuint m_vbo = 0;

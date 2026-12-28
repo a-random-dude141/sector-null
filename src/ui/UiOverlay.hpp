@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/RunRecords.hpp"
 #include "core/Settings.hpp"
 #include "core/Types.hpp"
 #include "gameplay/GameSession.hpp"
@@ -68,6 +69,12 @@ struct UiAction {
     bool playClickSound = false;
 };
 
+enum class UiSubScreen : uint8_t {
+    None = 0,
+    Controls,
+    Stats
+};
+
 class UiOverlay {
 public:
     UiOverlay() = default;
@@ -102,6 +109,27 @@ public:
     uint64_t rollRandomCoopSeed();
 
     void update(float dt, const GameSession& session);
+
+    void openSubScreen(UiSubScreen screen) noexcept;
+    void closeSubScreen() noexcept;
+    UiSubScreen subScreen() const noexcept { return subScreen_; }
+    bool isCapturingBinding() const noexcept { return captureAction_ >= 0; }
+    void cancelCapture() noexcept { captureAction_ = -1; }
+    UiAction captureGamepadButton(int code, GameSettings& settings);
+
+    // Whether prompts show gamepad buttons instead of keys
+    void setGamepadActive(bool active) noexcept { gamepadActive_ = active; }
+    void setVirtualCursor(bool visible, float pixelX, float pixelY) noexcept {
+        cursorVisible_ = visible;
+        cursorX_ = pixelX;
+        cursorY_ = pixelY;
+    }
+    void setRunRecords(const RunRecords* records) noexcept { runRecords_ = records; }
+    // Shown on the end screens; bestEscapeSec 0 = none
+    void setRunResult(float bestEscapeSec, bool newRecord) noexcept {
+        bestEscapeSec_ = bestEscapeSec;
+        newRecord_ = newRecord;
+    }
 
     // Handles keyboard, text, and mouse events for menu states (Title, Server Lobby, Paused, Dead, Escaped).
     // mouseScaleX/Y convert SDL window logical coordinates into viewport pixel coordinates.
@@ -173,6 +201,22 @@ private:
     bool handleJoinAddressChar(char ch);
     bool handleJoinAddressKeyDown(const SDL_KeyboardEvent& keyEvent);
 
+    std::vector<MenuWidget> subScreenWidgets(int viewportW, int viewportH) const;
+    UiAction handleSubScreenEvent(const SDL_Event& event,
+                                  GameSettings& settings,
+                                  int viewportW,
+                                  int viewportH,
+                                  float mouseScaleX,
+                                  float mouseScaleY);
+    UiAction activateSubItem(int index, GameSettings& settings);
+    UiAction adjustControlsItem(int index, int delta, GameSettings& settings);
+    void renderControlsScreen(const GameSettings& settings, int viewportW, int viewportH);
+    void renderStatsScreen(int viewportW, int viewportH);
+    void drawFittedText(float x, float y, float scale, float maxW,
+                        const std::string& text, const glm::vec4& color);
+    std::string buildTitleLegend(const InputBindings& bindings) const;
+    std::string endScreenTimeText(float elapsedSec) const;
+
     void renderTitleScreen(const GameSession& session, int viewportW, int viewportH);
     void renderCoopLobbyScreen(const GameSession& session,
                                const CoopUiState& coopUi,
@@ -236,6 +280,18 @@ private:
     std::string joinAddressInputText_ = "127.0.0.1:7777";
 
     uint64_t rngCounter_ = 1;
+
+    UiSubScreen subScreen_ = UiSubScreen::None;
+    int subReturnIndex_ = 0;
+    int captureAction_ = -1; // InputAction waiting for a key/button
+    bool gamepadActive_ = false;
+    bool cursorVisible_ = false;
+    float cursorX_ = 0.0f;
+    float cursorY_ = 0.0f;
+    const RunRecords* runRecords_ = nullptr;
+    float bestEscapeSec_ = 0.0f;
+    bool newRecord_ = false;
+    std::string titleLegend_;
 
     // Debug overlay recent-noise tracker so transient noise bursts remain readable for ~1.5s
     float lastNoiseAge_ = 99.0f;

@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <string>
 #include <unordered_set>
@@ -82,6 +83,10 @@ public:
     std::vector<DedicatedVoiceMetric> consumeVoiceMetrics();
     std::vector<int> consumeConnects();
     std::vector<int> consumeDisconnects();
+    // Slots that resumed during a match (same player id, link state freshly reset).
+    std::vector<int> consumeReconnects();
+    // True while a timed-out in-match player may still come back.
+    bool hasReservations() const noexcept;
 
     // State & telemetry getters.
     bool isRunning() const noexcept { return socket_.isOpen(); }
@@ -114,6 +119,7 @@ private:
         bool ready = false;
         NetEndpoint endpoint{};
         uint64_t clientNonce = 0;
+        uint32_t handledResumeAttempt = 0;
         std::string callsign;
         float rttMs = 0.0f;
         float timeoutTimer = 0.0f;
@@ -138,6 +144,7 @@ private:
             ready = false;
             endpoint = NetEndpoint{};
             clientNonce = 0;
+            handledResumeAttempt = 0;
             callsign.clear();
             rttMs = 0.0f;
             timeoutTimer = 0.0f;
@@ -156,12 +163,23 @@ private:
         }
     };
 
+    // Seat held for a timed-out player; active while remainingSec > 0.
+    struct Reservation {
+        uint64_t clientNonce = 0;
+        uint32_t handledResumeAttempt = 0;
+        std::string callsign;
+        float remainingSec = 0.0f;
+    };
+
     static bool isValidSlot(int slot) noexcept {
         return slot >= 0 && slot < MAX_SLOTS;
     }
 
     int findSlotByEndpoint(const NetEndpoint& ep) const noexcept;
     int findFirstFreeSlot() const noexcept;
+    void occupySlot(int slot, const NetEndpoint& ep, const NetHello& hello, uint64_t nowUs);
+    // Returns nullopt if the nonce is neither connected nor reserved.
+    std::optional<int> handleResumeHello(const NetHello& hello, const NetEndpoint& sender, uint64_t nowUs);
     bool sendPacketRaw(const NetEndpoint& dest, const std::vector<uint8_t>& packet, bool allowDrop = true);
     void sendWelcomeNow(int slot);
     void sendPingNow(int slot);
@@ -181,12 +199,14 @@ private:
     bool inMatch_ = false;
 
     std::array<SlotState, MAX_SLOTS> slots_{};
+    std::array<Reservation, MAX_SLOTS> reservations_{};
 
     std::vector<std::pair<int, NetLobbyAction>> receivedLobbyActions_;
     std::vector<std::pair<int, NetReliableEvent>> receivedReliableEvents_;
     std::vector<DedicatedVoiceMetric> receivedVoiceMetrics_;
     std::vector<int> recentConnects_;
     std::vector<int> recentDisconnects_;
+    std::vector<int> recentReconnects_;
 
     NetStats stats_{};
 

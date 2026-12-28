@@ -7,6 +7,7 @@
 #include "gameplay/Interactables.hpp"
 #include "gameplay/NoiseBus.hpp"
 #include "gameplay/Player.hpp"
+#include "gameplay/RandomEvents.hpp"
 #include "world/BunkerMap.hpp"
 
 #include <array>
@@ -20,6 +21,14 @@ inline constexpr float JUMPSCARE_DURATION_SEC = 1.4f;
 inline constexpr float DUAL_CONSOLE_SYNC_WINDOW_SEC = 2.5f;
 inline constexpr float DUAL_CONSOLE_SOLO_OVERRIDE_SEC = 6.0f;
 inline constexpr float LORE_OVERLAY_DURATION_SEC = 4.8f;
+
+inline constexpr float DECOY_BEEP_INTERVAL_SEC = 0.9f;
+inline constexpr float DECOY_ACTIVE_SEC = 6.0f;
+inline constexpr float FLASHBANG_FUSE_SEC = 1.2f;
+inline constexpr float FLASHBANG_STUN_RADIUS = 7.0f;
+inline constexpr float FLASHBANG_STUN_SEC = 3.5f;
+inline constexpr float FLASHBANG_GLARE_RADIUS = 12.0f;
+inline constexpr float FLASHBANG_GLARE_SEC = 2.0f;
 
 // Matches NetReliableEventType numeric values for zero-friction network bridging.
 enum class CoopEventType : uint8_t {
@@ -102,6 +111,16 @@ public:
 
     // Client-side helper to trigger local Co-op jumpscare flash when downed by a monster.
     void triggerLocalCoopJumpscare(int monsterId, MonsterType type, const std::string& cause);
+
+    // 0..1 white screen flash for the local player after a flashbang.
+    float flashGlare() const noexcept;
+    // Blinds the local player if they can see a detonation at pos (also used by co-op clients).
+    void applyFlashbangGlare(const glm::vec3& pos);
+
+    const RandomEventDirector& randomEvents() const noexcept { return randomEvents_; }
+    RandomEventDirector& randomEvents() noexcept { return randomEvents_; }
+    // Client side: mirror the server event and show its warning banner once.
+    void syncRandomEvent(const RandomEventState& state);
 
     // Subsystem getters
     const BunkerMap& map() const noexcept { return map_; }
@@ -231,11 +250,18 @@ private:
     void inspectLoreClue(int clueId);
     void updateLoreOverlay(float dt);
     void updateAmbientLoreAudio(float dt);
+    void updateThrowables(float dt);
+    void updateRandomEvents(float dt);
+    void resetGadgetState();
 
     BunkerMap map_;
     WorldInteractables interactables_;
     std::array<Player, 2> players_;
     MonsterManager monsters_;
+    RandomEventDirector randomEvents_;
+    float glareTimer_ = 0.0f;
+    float watcherScrapePhase_ = 0.0f;
+    float clientSirenTimer_ = 0.0f;
     NoiseBus noiseBus_;
 
     GameMode mode_ = GameMode::Singleplayer;

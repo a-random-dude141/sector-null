@@ -99,7 +99,10 @@ TEST(DifficultyModesTest, MetadataAndSprintAlwaysOutrunsMaxEscalatedMonstersOnEa
                 EXPECT_EQ(mm.activeCount(), expectedLimits.initialCount)
                     << "isCoop=" << isCoop << " diff=" << static_cast<int>(diff)
                     << " mode=" << static_cast<int>(mode);
-                EXPECT_EQ(static_cast<int>(mm.monsters().size()), expectedLimits.maxCount)
+                // UNIT-13 is appended on top of the roster on Medium/Large (not Easy).
+                const int watcher =
+                    (mode != ChallengeMode::Easy && diff != Difficulty::Small) ? 1 : 0;
+                EXPECT_EQ(static_cast<int>(mm.monsters().size()), expectedLimits.maxCount + watcher)
                     << "isCoop=" << isCoop << " diff=" << static_cast<int>(diff)
                     << " mode=" << static_cast<int>(mode);
 
