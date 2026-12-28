@@ -1,0 +1,20 @@
+# Build artifacts
+build/
+dist/
+*.o
+*.d
+*.a
+*.so
+
+# Runtime & debug logs
+*.log
+sector_null_client.log
+sector_null_server.log
+
+# Smoke-test captures & editor files
+*.bmp
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store

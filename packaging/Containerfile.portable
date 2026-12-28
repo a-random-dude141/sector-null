@@ -1,0 +1,138 @@
+# Reproducible universal Linux x86_64 builder for SECTOR NULL.
+# Built on AlmaLinux 8 (glibc 2.28) with GCC 12 (C++20) and static SDL3, OpenAL Soft, and Opus
+# so the resulting single ELF binary depends ONLY on glibc <= 2.28 and libm, running across
+# Arch, Fedora, Debian 10+, Ubuntu 20.04+, Linux Mint 20+, openSUSE, Pop!_OS, and SteamOS.
+FROM docker.io/library/almalinux:8
+
+ENV PORTABLE_PREFIX=/opt/portable
+ENV PKG_CONFIG_PATH=/opt/portable/lib/pkgconfig:/opt/portable/lib64/pkgconfig
+
+RUN dnf -y install dnf-plugins-core epel-release && \
+    dnf config-manager --set-enabled powertools && \
+    dnf -y install \
+        gcc-toolset-12-gcc \
+        gcc-toolset-12-gcc-c++ \
+        gcc-toolset-12-libstdc++-devel \
+        gcc-toolset-12-binutils \
+        cmake \
+        ninja-build \
+        make \
+        git \
+        curl \
+        tar \
+        gzip \
+        xz \
+        pkgconfig \
+        python3 \
+        libX11-devel \
+        libXext-devel \
+        libXrandr-devel \
+        libXcursor-devel \
+        libXi-devel \
+        libXfixes-devel \
+        libXScrnSaver-devel \
+        libxkbcommon-devel \
+        wayland-devel \
+        wayland-protocols-devel \
+        mesa-libGL-devel \
+        mesa-libEGL-devel \
+        alsa-lib-devel \
+        pulseaudio-libs-devel \
+        pipewire-devel && \
+    dnf clean all
+
+SHELL ["/bin/bash", "-lc"]
+
+# 1. GLM 1.0.1 (header-only)
+RUN mkdir -p /tmp/deps "${PORTABLE_PREFIX}/include" && \
+    cd /tmp/deps && \
+    curl -fsSL https://github.com/g-truc/glm/archive/refs/tags/1.0.1.tar.gz -o glm.tar.gz && \
+    tar -xzf glm.tar.gz && \
+    cp -r glm-1.0.1/glm "${PORTABLE_PREFIX}/include/glm" && \
+    rm -rf /tmp/deps/glm*
+
+# 2. Opus 1.5.2 (static)
+RUN source /opt/rh/gcc-toolset-12/enable && \
+    cd /tmp/deps && \
+    curl -fsSL https://github.com/xiph/opus/releases/download/v1.5.2/opus-1.5.2.tar.gz -o opus.tar.gz && \
+    tar -xzf opus.tar.gz && \
+    cmake -S opus-1.5.2 -B opus-build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="${PORTABLE_PREFIX}" \
+        -DCMAKE_C_FLAGS="-O2 -fPIC -ffunction-sections -fdata-sections" \
+        -DBUILD_SHARED_LIBS=OFF \
+        -DOPUS_BUILD_SHARED_LIBRARY=OFF \
+        -DOPUS_BUILD_TESTING=OFF \
+        -DOPUS_BUILD_PROGRAMS=OFF \
+        -DOPUS_INSTALL_PKG_CONFIG_MODULE=ON && \
+    cmake --build opus-build -j"$(nproc)" && \
+    cmake --install opus-build && \
+    rm -rf /tmp/deps/opus*
+
+# 3. OpenAL Soft 1.24.3 (static, dlopen audio backends for PipeWire/PulseAudio/ALSA)
+RUN source /opt/rh/gcc-toolset-12/enable && \
+    cd /tmp/deps && \
+    curl -fsSL https://github.com/kcat/openal-soft/archive/refs/tags/1.24.3.tar.gz -o openal.tar.gz && \
+    tar -xzf openal.tar.gz && \
+    cmake -S openal-soft-1.24.3 -B openal-build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="${PORTABLE_PREFIX}" \
+        -DCMAKE_C_FLAGS="-O2 -fPIC -ffunction-sections -fdata-sections" \
+        -DCMAKE_CXX_FLAGS="-O2 -fPIC -ffunction-sections -fdata-sections" \
+        -DLIBTYPE=STATIC \
+        -DALSOFT_UTILS=OFF \
+        -DALSOFT_EXAMPLES=OFF \
+        -DALSOFT_TESTS=OFF \
+        -DALSOFT_DLOPEN=ON \
+        -DALSOFT_EMBED_HRTF_DATA=ON \
+        -DALSOFT_BACKEND_PIPEWIRE=ON \
+        -DALSOFT_BACKEND_PULSEAUDIO=ON \
+        -DALSOFT_BACKEND_ALSA=ON \
+        -DALSOFT_BACKEND_OSS=OFF \
+        -DALSOFT_BACKEND_JACK=OFF \
+        -DALSOFT_BACKEND_PORTAUDIO=OFF \
+        -DALSOFT_BACKEND_SNDIO=OFF \
+        -DALSOFT_REQUIRE_PIPEWIRE=OFF \
+        -DALSOFT_REQUIRE_PULSEAUDIO=OFF \
+        -DALSOFT_REQUIRE_ALSA=OFF && \
+    cmake --build openal-build -j"$(nproc)" && \
+    cmake --install openal-build && \
+    rm -rf /tmp/deps/openal*
+
+# 4. SDL3 3.2.10 (static, dlopen X11/Wayland/OpenGL at runtime)
+RUN source /opt/rh/gcc-toolset-12/enable && \
+    cd /tmp/deps && \
+    curl -fsSL https://github.com/libsdl-org/SDL/releases/download/release-3.2.10/SDL3-3.2.10.tar.gz -o sdl3.tar.gz && \
+    tar -xzf sdl3.tar.gz && \
+    cmake -S SDL3-3.2.10 -B sdl3-build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="${PORTABLE_PREFIX}" \
+        -DCMAKE_C_FLAGS="-O2 -fPIC -ffunction-sections -fdata-sections" \
+        -DSDL_STATIC=ON \
+        -DSDL_SHARED=OFF \
+        -DSDL_TEST_LIBRARY=OFF \
+        -DSDL_TESTS=OFF \
+        -DSDL_EXAMPLES=OFF \
+        -DSDL_X11=ON \
+        -DSDL_X11_SHARED=ON \
+        -DSDL_WAYLAND=ON \
+        -DSDL_WAYLAND_SHARED=ON \
+        -DSDL_WAYLAND_LIBDECOR=OFF \
+        -DSDL_OPENGL=ON \
+        -DSDL_OPENGLES=OFF \
+        -DSDL_VULKAN=OFF \
+        -DSDL_AUDIO=OFF \
+        -DSDL_JOYSTICK=ON \
+        -DSDL_HAPTIC=OFF \
+        -DSDL_CAMERA=OFF \
+        -DSDL_SENSOR=OFF \
+        -DSDL_TRAY=OFF \
+        -DSDL_DIALOG=OFF \
+        -DSDL_DBUS=OFF \
+        -DSDL_IBUS=OFF \
+        -DSDL_LIBUDEV=OFF && \
+    cmake --build sdl3-build -j"$(nproc)" && \
+    cmake --install sdl3-build && \
+    rm -rf /tmp/deps
+
+WORKDIR /src
