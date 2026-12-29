@@ -1811,6 +1811,16 @@ void Renderer::renderFrame(const GameSession& session,
         } else {
             flashIntensity = 2.35f * clamp(flashOwner->flashlightFlicker(), 0.0f, 1.0f);
         }
+
+        // Subtle wake-up lamp flicker/ramp during the first 1.3s of the VHS cold-open.
+        if (!isTitle && session.isIntroActive() && session.introElapsed() < 1.3f) {
+            const float t = clamp(session.introElapsed() / 1.3f, 0.0f, 1.0f);
+            const float ramp = lerp(0.15f, 1.0f, smoothstep(0.0f, 1.0f, t));
+            const float sputterWave = std::sin(m_renderTime * 37.0f) *
+                                      std::sin(m_renderTime * 61.0f + 0.8f);
+            const float sputter = (t < 0.82f && sputterWave > 0.52f) ? 0.55f : 1.0f;
+            flashIntensity *= clamp(ramp * sputter, 0.15f, 1.0f);
+        }
     }
 
     const float activeFlashRange = emergencyActive ? balance.emergencyLightRange : balance.flashRange;
@@ -1859,6 +1869,13 @@ void Renderer::renderFrame(const GameSession& session,
     postParams.jumpscareFlash = session.jumpscareFlash();
     postParams.damageVignette = session.damageVignette();
     postParams.lockerMask = lockerViewer->lockerMask();
+
+    if (!isTitle && session.isIntroActive()) {
+        const float bootStatic = 1.0f - smoothstep(0.0f, 0.85f, session.introElapsed());
+        if (bootStatic > 0.001f) {
+            postParams.vhsIntensity = clamp(postParams.vhsIntensity + bootStatic * 0.55f, 0.0f, 2.0f);
+        }
+    }
 
     if (isCoop) {
         // Blend subtle Mimic UNIT-09 uncanny VHS interference when looking straight at disguised Mimic.

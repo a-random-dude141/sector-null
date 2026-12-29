@@ -226,6 +226,7 @@ private:
                           const CoopUiState& coopUi,
                           int viewportW,
                           int viewportH);
+    void renderRunIntroOverlay(const GameSession& session, int viewportW, int viewportH);
     void renderLoreClueOverlay(const GameSession& session, int viewportW, int viewportH);
     void renderJumpscareOverlay(const GameSession& session, int viewportW, int viewportH);
     void renderPauseMenu(const GameSession& session,

@@ -121,6 +121,16 @@ public:
     const BalanceProfile& balanceProfile() const noexcept { return balance_; }
 
 private:
+    struct AvoidZone {
+        glm::vec3 pos{0.0f};
+        bool isDowned = false;
+    };
+
+    float unseenLockerSearchCapSec() const noexcept;
+    float unseenLockerCampLimitSec() const noexcept;
+    float unseenLockerDisperseSec() const noexcept;
+    float downedDisperseSec() const noexcept;
+
     void updateWatcher(Monster& monster,
                        float dt,
                        const BunkerMap& map,
@@ -128,6 +138,7 @@ private:
                        std::vector<bool>& closedDoorMask,
                        const Player* const* players,
                        int playerCount,
+                       const std::vector<AvoidZone>& avoidZones,
                        NoiseBus& noiseBus,
                        std::vector<SoundEvent>& soundEvents,
                        MonsterUpdateResult& result);
@@ -140,11 +151,22 @@ private:
 
     GridCoord pickNextPatrolWaypoint(Monster& monster,
                                      const BunkerMap& map,
-                                     const glm::vec3& playerPos);
+                                     const glm::vec3* biasPlayerPos,
+                                     const std::vector<AvoidZone>& avoidZones);
 
     GridCoord pickMimicLureWaypoint(Monster& monster,
                                     const BunkerMap& map,
-                                    const std::array<Player, 2>& players);
+                                    const std::array<Player, 2>& players,
+                                    const std::vector<AvoidZone>& avoidZones);
+
+    bool forceDisperseFrom(Monster& monster,
+                           const glm::vec3& avoidPos,
+                           float minDistMeters,
+                           float disperseSec,
+                           const BunkerMap& map,
+                           const std::vector<bool>& closedDoorMask,
+                           const std::vector<AvoidZone>& avoidZones,
+                           bool keepSearchStateBriefly = false);
 
     glm::vec3 chooseSafeWaveSpawnPos(const BunkerMap& map,
                                      const glm::vec3& playerPos,
@@ -177,7 +199,8 @@ private:
     void applyCoopPostHitBackoff(Monster& monster,
                                  const glm::vec3& downedPos,
                                  const BunkerMap& map,
-                                 const std::vector<bool>& closedDoorMask);
+                                 const std::vector<bool>& closedDoorMask,
+                                 const std::vector<AvoidZone>& avoidZones);
 
     DifficultyConfig config_{};
     BalanceProfile balance_ = getBalanceProfile(ChallengeMode::Nightmare);

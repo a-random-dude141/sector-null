@@ -581,6 +581,7 @@ void Player::enterLocker(LockerRuntime& locker,
     flashlightFlicker_ = 0.0f;
     crouching_ = false;
     sprinting_ = false;
+    stepDistanceAccum_ = 0.0f;
     velocity_ = glm::vec3(0.0f);
     position_ = glm::vec3(locker.worldPos.x, 0.0f, locker.worldPos.z);
 
@@ -690,6 +691,7 @@ void Player::enterDowned(LockerRuntime* locker) {
     velocity_ = glm::vec3(0.0f);
     sprinting_ = false;
     crouching_ = false;
+    stepDistanceAccum_ = 0.0f;
     headBobOffset_ = 0.0f;
     eyeHeight_ = PLAYER_EYE_HEIGHT_DOWNED;
 }

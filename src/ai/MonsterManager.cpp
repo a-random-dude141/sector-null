@@ -29,7 +29,57 @@ GridCoord clampToWalkableCell(const BunkerMap& map, const glm::vec3& worldPos) {
     return map.spawnCell;
 }
 
+bool isHiddenUnseenInLocker(const Player& player) noexcept {
+    return player.isAlive() && player.inLocker() && !player.seenEnteringLocker();
+}
+
+bool isLoudSoundForDisperseBreak(const NoiseEvent& evt, const glm::vec3& avoidPos) noexcept {
+    if (distXZ(evt.pos, avoidPos) < 10.0f) {
+        return false;
+    }
+    return evt.loudness >= 0.75f ||
+           evt.type == NoiseType::SprintStep ||
+           evt.type == NoiseType::DoorSlam ||
+           evt.type == NoiseType::CorePickup ||
+           evt.type == NoiseType::VoiceLoud ||
+           evt.type == NoiseType::SoloOverrideAlarm ||
+           evt.type == NoiseType::DecoyBeep ||
+           evt.type == NoiseType::FlashbangBang ||
+           evt.type == NoiseType::AlarmSiren;
+}
+
 } // namespace
+
+float MonsterManager::unseenLockerSearchCapSec() const noexcept {
+    switch (balance_.mode) {
+        case ChallengeMode::Easy:      return 2.5f;
+        case ChallengeMode::Normal:    return 3.0f;
+        case ChallengeMode::Nightmare: return 3.5f;
+    }
+    return 3.0f;
+}
+
+float MonsterManager::unseenLockerCampLimitSec() const noexcept {
+    return (balance_.mode == ChallengeMode::Nightmare) ? 4.0f : 3.5f;
+}
+
+float MonsterManager::unseenLockerDisperseSec() const noexcept {
+    switch (balance_.mode) {
+        case ChallengeMode::Easy:      return 14.0f;
+        case ChallengeMode::Normal:    return 12.0f;
+        case ChallengeMode::Nightmare: return 10.0f;
+    }
+    return 12.0f;
+}
+
+float MonsterManager::downedDisperseSec() const noexcept {
+    switch (balance_.mode) {
+        case ChallengeMode::Easy:      return 14.0f;
+        case ChallengeMode::Normal:    return 11.0f;
+        case ChallengeMode::Nightmare: return 9.0f;
+    }
+    return 11.0f;
+}
 
 void MonsterManager::init(const BunkerMap& map,
                           const DifficultyConfig& config,
@@ -363,6 +413,9 @@ int MonsterManager::onCoreCollected(int coresCollected,
         m.pathIndex = 0;
         m.repathTimer = 0.0f;
         m.hasPatrolTarget = false;
+        m.campTimer = 0.0f;
+        m.disperseTimer = 0.0f;
+        m.hasAvoidPos = false;
         m.alertIntensity = 0.55f;
         ++newlyActivated;
 
@@ -378,13 +431,16 @@ int MonsterManager::onCoreCollected(int coresCollected,
 
 GridCoord MonsterManager::pickNextPatrolWaypoint(Monster& monster,
                                                  const BunkerMap& map,
-                                                 const glm::vec3& playerPos) {
+                                                 const glm::vec3* biasPlayerPos,
+                                                 const std::vector<AvoidZone>& avoidZones) {
     if (map.patrolWaypoints.empty()) {
         return clampToWalkableCell(map, map.exitPos);
     }
 
     const GridCoord curCell = worldToTile(monster.pos);
-    const SectorId playerSector = map.getSector(worldToTile(playerPos));
+    const SectorId playerSector = (biasPlayerPos != nullptr)
+                                      ? map.getSector(worldToTile(*biasPlayerPos))
+                                      : SectorId::SectorA;
     const SectorId exitSector = map.getSector(map.exitCell);
 
     int bestIdx = -1;
@@ -400,21 +456,53 @@ GridCoord MonsterManager::pickNextPatrolWaypoint(Monster& monster,
             continue;
         }
 
+        const glm::vec3 wpPos = tileToWorld(wp, 0.0f);
         float score = rng_.rangeFloat(0.0f, 20.0f);
         const SectorId wpSec = map.getSector(wp);
 
         if (exitUnlocked_) {
-            // Bias patrols strongly toward player's active sector and exit sector once exit unlocks!
-            if (wpSec == playerSector || wpSec == exitSector) {
+            // Bias patrols toward active unhidden player's sector and exit sector once exit unlocks.
+            if (wpSec == exitSector || (biasPlayerPos != nullptr && wpSec == playerSector)) {
                 score += 18.0f;
             }
-            const float dToPlayer = distXZ(tileToWorld(wp, 0.0f), playerPos);
-            score += clamp(24.0f - dToPlayer, 0.0f, 16.0f) * 0.5f;
-        } else if (coresCollected_ > 0) {
-            // Mild escalation pressure toward player's general sector
+            if (biasPlayerPos != nullptr) {
+                const float dToPlayer = distXZ(wpPos, *biasPlayerPos);
+                score += clamp(24.0f - dToPlayer, 0.0f, 16.0f) * 0.5f;
+            }
+        } else if (coresCollected_ > 0 && biasPlayerPos != nullptr) {
+            // Mild escalation pressure toward unhidden player's general sector
             if (wpSec == playerSector) {
                 score += 4.0f * static_cast<float>(coresCollected_);
             }
+        }
+
+        // Anti-camping penalties: strongly repel patrol waypoints from unseen lockers & downed bodies.
+        for (const auto& zone : avoidZones) {
+            const float dZone = distXZ(wpPos, zone.pos);
+            const SectorId zoneSec = map.getSector(worldToTile(zone.pos));
+            if (zone.isDowned) {
+                if (dZone < 16.0f) {
+                    score -= 50.0f;
+                }
+                if (wpSec != zoneSec) {
+                    score += 6.0f;
+                }
+            } else {
+                if (dZone < 14.0f) {
+                    score -= 45.0f;
+                }
+                if (wpSec != zoneSec) {
+                    score += 4.0f;
+                }
+            }
+        }
+
+        if (monster.hasAvoidPos && monster.disperseTimer > 0.0f) {
+            const float dAvoid = distXZ(wpPos, monster.avoidPos);
+            if (dAvoid < 16.0f) {
+                score -= 55.0f;
+            }
+            score += std::min(dAvoid, 32.0f) * 0.75f;
         }
 
         // Encourage patrolling across reasonable distances (not just next door)
@@ -431,6 +519,132 @@ GridCoord MonsterManager::pickNextPatrolWaypoint(Monster& monster,
     }
     monster.patrolWaypointIndex = bestIdx;
     return map.patrolWaypoints[static_cast<std::size_t>(bestIdx)];
+}
+
+bool MonsterManager::forceDisperseFrom(Monster& monster,
+                                       const glm::vec3& avoidPos,
+                                       float minDistMeters,
+                                       float disperseSec,
+                                       const BunkerMap& map,
+                                       const std::vector<bool>& closedDoorMask,
+                                       const std::vector<AvoidZone>& avoidZones,
+                                       bool keepSearchStateBriefly) {
+    monster.targetLockerId = -1;
+    monster.breakingDoorId = -1;
+    monster.campTimer = 0.0f;
+    monster.avoidPos = avoidPos;
+    monster.hasAvoidPos = true;
+    monster.disperseTimer = std::max(monster.disperseTimer, disperseSec);
+
+    const GridCoord start = clampToWalkableCell(map, monster.pos);
+    const SectorId avoidSector = map.getSector(worldToTile(avoidPos));
+
+    int chosenIdx = -1;
+    glm::vec3 destPos = tileToWorld(clampToWalkableCell(map, map.exitPos), 0.0f);
+    std::vector<GridCoord> chosenPath;
+
+    if (!map.patrolWaypoints.empty()) {
+        struct ScoredWp {
+            int idx = 0;
+            float score = 0.0f;
+        };
+        std::vector<ScoredWp> candidates;
+        candidates.reserve(map.patrolWaypoints.size());
+
+        for (std::size_t i = 0; i < map.patrolWaypoints.size(); ++i) {
+            const GridCoord wp = map.patrolWaypoints[i];
+            const glm::vec3 wpPos = tileToWorld(wp, 0.0f);
+            const float dAvoid = distXZ(wpPos, avoidPos);
+            if (dAvoid < 1.5f && map.patrolWaypoints.size() > 1) {
+                continue;
+            }
+
+            float score = dAvoid * 1.4f + rng_.rangeFloat(0.0f, 4.0f);
+            if (dAvoid >= minDistMeters) {
+                score += 45.0f;
+            }
+            if (map.getSector(wp) != avoidSector) {
+                score += 26.0f;
+            }
+            for (const auto& zone : avoidZones) {
+                const float dZone = distXZ(wpPos, zone.pos);
+                if (zone.isDowned && dZone < 16.0f) {
+                    score -= 50.0f;
+                } else if (!zone.isDowned && dZone < 14.0f) {
+                    score -= 45.0f;
+                }
+            }
+            candidates.push_back(ScoredWp{static_cast<int>(i), score});
+        }
+
+        std::sort(candidates.begin(), candidates.end(), [](const ScoredWp& a, const ScoredWp& b) {
+            return a.score > b.score;
+        });
+
+        const std::size_t maxChecks = std::min<std::size_t>(candidates.size(), 12u);
+
+        // First prefer an open-corridor path (no closed doors) so dispersing monsters never stall at doors.
+        for (std::size_t k = 0; k < maxChecks; ++k) {
+            const int idx = candidates[k].idx;
+            const GridCoord wp = map.patrolWaypoints[static_cast<std::size_t>(idx)];
+            auto path = Pathfinder::findPath(map, closedDoorMask, start, wp, -1.0f);
+            if (!path.empty()) {
+                chosenIdx = idx;
+                destPos = tileToWorld(wp, 0.0f);
+                chosenPath = std::move(path);
+                break;
+            }
+        }
+
+        // Fallback: allow routing through non-vault closed doors if monster is enclosed in a room.
+        if (chosenIdx < 0) {
+            for (std::size_t k = 0; k < maxChecks; ++k) {
+                const int idx = candidates[k].idx;
+                const GridCoord wp = map.patrolWaypoints[static_cast<std::size_t>(idx)];
+                auto path = Pathfinder::findPath(map, closedDoorMask, start, wp, DEFAULT_CLOSED_DOOR_PENALTY);
+                if (!path.empty()) {
+                    chosenIdx = idx;
+                    destPos = tileToWorld(wp, 0.0f);
+                    chosenPath = std::move(path);
+                    break;
+                }
+            }
+        }
+
+        if (chosenIdx < 0 && !candidates.empty()) {
+            chosenIdx = candidates.front().idx;
+            const GridCoord wp = map.patrolWaypoints[static_cast<std::size_t>(chosenIdx)];
+            destPos = tileToWorld(wp, 0.0f);
+            chosenPath = Pathfinder::findPath(map, closedDoorMask, start, wp, DEFAULT_CLOSED_DOOR_PENALTY);
+        }
+    } else {
+        const GridCoord goal = clampToWalkableCell(map, destPos);
+        chosenPath = Pathfinder::findPath(map, closedDoorMask, start, goal, DEFAULT_CLOSED_DOOR_PENALTY);
+    }
+
+    monster.patrolWaypointIndex = chosenIdx;
+    monster.targetPos = destPos;
+    monster.lastKnownPlayerPos = destPos;
+    monster.hasPatrolTarget = true;
+    monster.path = std::move(chosenPath);
+    monster.pathIndex = (monster.path.size() > 1) ? 1 : 0;
+    monster.repathTimer = 4.0f;
+
+    if (keepSearchStateBriefly) {
+        monster.state = MonsterState::Search;
+        monster.stateTimer = 0.15f;
+        monster.searchSubTimer = 2.0f;
+    } else if (monster.type == MonsterType::Mimic && monster.mimicDisguised) {
+        monster.state = MonsterState::MimicLure;
+        monster.stateTimer = 0.0f;
+        monster.searchSubTimer = 0.0f;
+    } else {
+        monster.state = MonsterState::Patrol;
+        monster.stateTimer = 0.0f;
+        monster.searchSubTimer = 0.0f;
+    }
+
+    return !monster.path.empty();
 }
 
 void MonsterManager::computePathTo(Monster& monster,
@@ -644,6 +858,13 @@ MonsterUpdateResult MonsterManager::update(float dt,
     animClock_ += dt;
     std::vector<bool> closedDoorMask = interactables.buildClosedDoorMask();
     const glm::vec3 playerPos = player.position();
+    const bool playerHiddenUnseen = isHiddenUnseenInLocker(player);
+
+    std::vector<AvoidZone> avoidZones;
+    if (playerHiddenUnseen) {
+        avoidZones.push_back(AvoidZone{playerPos, false});
+    }
+    const glm::vec3* patrolBiasPtr = (player.isAlive() && !playerHiddenUnseen) ? &playerPos : nullptr;
 
     // Sync locker targeting state
     if (!player.inLocker()) {
@@ -706,7 +927,7 @@ MonsterUpdateResult MonsterManager::update(float dt,
         if (m.type == MonsterType::Watcher) {
             const Player* const watched[1] = {&player};
             updateWatcher(m, dt, map, interactables, closedDoorMask, watched, 1,
-                          noiseBus, soundEvents, result);
+                          avoidZones, noiseBus, soundEvents, result);
             if (!result.playerCaught && result.playerCaughtByIndex[0]) {
                 result.playerCaught = true;
                 result.catchingMonsterId = result.catchingMonsterIdByIndex[0];
@@ -739,6 +960,13 @@ MonsterUpdateResult MonsterManager::update(float dt,
             continue;
         }
 
+        if (m.disperseTimer > 0.0f) {
+            m.disperseTimer = std::max(0.0f, m.disperseTimer - dt);
+            if (m.disperseTimer <= 0.0f) {
+                m.hasAvoidPos = false;
+            }
+        }
+
         // 1. Sensory check: Vision
         const bool seesPlayer = m.canSeePlayer(player, map, closedDoorMask, balance_);
         m.sawPlayerLastTick = seesPlayer;
@@ -748,6 +976,10 @@ MonsterUpdateResult MonsterManager::update(float dt,
         NoiseEvent strongestNoise{};
         float bestNoisePriority = -1.0f;
         for (const auto& evt : noiseEvents) {
+            if (m.disperseTimer > 0.0f && m.hasAvoidPos &&
+                !isLoudSoundForDisperseBreak(evt, m.avoidPos)) {
+                continue;
+            }
             float d = 0.0f;
             if (!m.canHearNoise(evt, &d, balance_)) {
                 continue;
@@ -768,6 +1000,9 @@ MonsterUpdateResult MonsterManager::update(float dt,
             m.targetLockerId >= 0;
 
         if (chasingCompromisedLocker) {
+            m.disperseTimer = 0.0f;
+            m.hasAvoidPos = false;
+            m.campTimer = 0.0f;
             if (const LockerRuntime* locker = interactables.getLocker(m.targetLockerId)) {
                 m.lastKnownPlayerPos = locker->standPos;
                 m.targetPos = locker->standPos;
@@ -777,6 +1012,9 @@ MonsterUpdateResult MonsterManager::update(float dt,
                 }
             }
         } else if (seesPlayer) {
+            m.disperseTimer = 0.0f;
+            m.hasAvoidPos = false;
+            m.campTimer = 0.0f;
             m.lastKnownPlayerPos = playerPos;
             m.targetPos = playerPos;
             if (m.state == MonsterState::Patrol || m.state == MonsterState::Search) {
@@ -795,6 +1033,9 @@ MonsterUpdateResult MonsterManager::update(float dt,
         } else if (heardNoise && !(strongestNoise.type == NoiseType::DecoyBeep &&
                                    m.state == MonsterState::Search &&
                                    distXZ(m.pos, strongestNoise.pos) < 2.5f)) {
+            m.disperseTimer = 0.0f;
+            m.hasAvoidPos = false;
+            m.campTimer = 0.0f;
             m.lastKnownPlayerPos = strongestNoise.pos;
             m.targetPos = strongestNoise.pos;
             if (m.state == MonsterState::Patrol || m.state == MonsterState::Search) {
@@ -813,6 +1054,32 @@ MonsterUpdateResult MonsterManager::update(float dt,
                 // Immediately refresh chase target to newer sound origin
                 m.repathTimer = 0.0f;
             }
+        }
+
+        // 3b. Unseen locker anti-camping (SP): cap local Search & force dispersion after brief suspense
+        if (!chasingCompromisedLocker && !seesPlayer && playerHiddenUnseen) {
+            const float dLocker = distXZ(m.pos, playerPos);
+            const bool alreadyDispersingFromLocker =
+                m.disperseTimer > 0.0f && m.hasAvoidPos && distXZ(m.avoidPos, playerPos) <= 3.0f;
+
+            if (m.state == MonsterState::Search && !alreadyDispersingFromLocker) {
+                if (dLocker <= 7.5f || distXZ(m.lastKnownPlayerPos, playerPos) <= 7.5f) {
+                    m.stateTimer = std::min(m.stateTimer, unseenLockerSearchCapSec());
+                }
+            }
+
+            if ((m.state == MonsterState::Patrol || m.state == MonsterState::Search) &&
+                !alreadyDispersingFromLocker && dLocker <= 7.5f) {
+                m.campTimer += dt;
+                if (m.campTimer >= unseenLockerCampLimitSec()) {
+                    forceDisperseFrom(m, playerPos, 18.0f, unseenLockerDisperseSec(),
+                                      map, closedDoorMask, avoidZones);
+                }
+            } else if (dLocker > 7.5f) {
+                m.campTimer = std::max(0.0f, m.campTimer - dt * 1.5f);
+            }
+        } else if (!playerHiddenUnseen) {
+            m.campTimer = std::max(0.0f, m.campTimer - dt * 1.5f);
         }
 
         // 4. FSM Execution
@@ -841,20 +1108,28 @@ MonsterUpdateResult MonsterManager::update(float dt,
                                    ? std::sin(animClock_ * 7.0f + static_cast<float>(m.id)) * 0.14f
                                    : std::sin(animClock_ * 1.4f + static_cast<float>(m.id)) * 0.08f;
 
-                if (!m.hasPatrolTarget || m.path.empty() || m.repathTimer <= 0.0f) {
+                if (!m.hasPatrolTarget || m.path.empty() || m.pathIndex >= m.path.size()) {
                     if (!m.hasPatrolTarget) {
-                        const GridCoord wp = pickNextPatrolWaypoint(m, map, playerPos);
+                        const GridCoord wp = pickNextPatrolWaypoint(m, map, patrolBiasPtr, avoidZones);
                         m.targetPos = tileToWorld(wp, 0.0f);
                         m.hasPatrolTarget = true;
                     }
-                    // Patrol prefers open corridors around closed doors
-                    computePathTo(m, map, closedDoorMask, m.targetPos, DEFAULT_CLOSED_DOOR_PENALTY);
-                    m.repathTimer = 1.4f;
+                    // Patrol routes around closed doors whenever an open-corridor path exists
+                    // to prevent ping-pong loops at closed doors.
+                    computePathTo(m, map, closedDoorMask, m.targetPos, -1.0f);
+                    if (m.path.empty()) {
+                        computePathTo(m, map, closedDoorMask, m.targetPos, DEFAULT_CLOSED_DOOR_PENALTY);
+                    }
                 }
+
+                const float effectivePatrolSpeed =
+                    (m.disperseTimer > 0.0f && m.hasAvoidPos && distXZ(m.pos, m.avoidPos) < 20.0f)
+                        ? std::min(chaseSpeed, std::max(patrolSpeed * 1.45f, 3.55f))
+                        : patrolSpeed;
 
                 int blockedDoorId = -1;
                 const bool arrived = moveAlongPathOrDirect(
-                    m, patrolSpeed, dt, map, interactables, closedDoorMask, true, blockedDoorId);
+                    m, effectivePatrolSpeed, dt, map, interactables, closedDoorMask, true, blockedDoorId);
 
                 if (blockedDoorId >= 0) {
                     // Try rerouting without passing through closed doors first
@@ -864,6 +1139,14 @@ MonsterUpdateResult MonsterManager::update(float dt,
                     if (!detour.empty()) {
                         m.path = std::move(detour);
                         m.pathIndex = (m.path.size() > 1) ? 1 : 0;
+                    } else if (m.disperseTimer > 0.0f && m.hasAvoidPos &&
+                               distXZ(m.pos, m.avoidPos) < 14.0f) {
+                        // Enclosed behind a closed door near avoidPos: force through to leave
+                        m.preBreakState = MonsterState::Patrol;
+                        m.breakingDoorId = blockedDoorId;
+                        m.state = MonsterState::BreakDoor;
+                        m.stateTimer = 0.0f;
+                        m.vel = glm::vec3(0.0f);
                     } else {
                         // Waypoint is only reachable through this closed door; pick another waypoint
                         m.hasPatrolTarget = false;
@@ -942,6 +1225,10 @@ MonsterUpdateResult MonsterManager::update(float dt,
                                         ? SENTINEL_SEARCH_DURATION
                                         : LISTENER_SEARCH_DURATION) *
                                    balance_.searchDurationScale;
+                    if (playerHiddenUnseen &&
+                        (distXZ(m.pos, playerPos) <= 7.5f || distXZ(m.lastKnownPlayerPos, playerPos) <= 7.5f)) {
+                        m.stateTimer = std::min(m.stateTimer, unseenLockerSearchCapSec());
+                    }
                     m.searchSubTimer = 0.0f;
                     m.path.clear();
                     m.pathIndex = 0;
@@ -985,15 +1272,24 @@ MonsterUpdateResult MonsterManager::update(float dt,
                 m.searchSubTimer -= dt;
 
                 if (m.stateTimer <= 0.0f) {
-                    m.state = MonsterState::Patrol;
-                    m.hasPatrolTarget = false;
-                    m.path.clear();
-                    m.repathTimer = 0.0f;
+                    if (m.disperseTimer > 0.0f && m.hasPatrolTarget) {
+                        m.state = MonsterState::Patrol;
+                    } else if (playerHiddenUnseen &&
+                               (distXZ(m.pos, playerPos) <= 9.0f ||
+                                distXZ(m.lastKnownPlayerPos, playerPos) <= 9.0f)) {
+                        forceDisperseFrom(m, playerPos, 18.0f, unseenLockerDisperseSec(),
+                                          map, closedDoorMask, avoidZones);
+                    } else {
+                        m.state = MonsterState::Patrol;
+                        m.hasPatrolTarget = false;
+                        m.path.clear();
+                        m.repathTimer = 0.0f;
+                    }
                     break;
                 }
 
                 // Move between nearby walkable tiles around lastKnownPlayerPos while scanning
-                if (m.searchSubTimer <= 0.0f) {
+                if (m.disperseTimer <= 0.0f && m.searchSubTimer <= 0.0f) {
                     const GridCoord center = clampToWalkableCell(map, m.lastKnownPlayerPos);
                     std::vector<GridCoord> searchCells = map.walkableNeighbors(center);
                     searchCells.push_back(center);
@@ -1003,9 +1299,14 @@ MonsterUpdateResult MonsterManager::update(float dt,
                     m.searchSubTimer = 2.0f;
                 }
 
+                const float searchMoveSpeed =
+                    (m.disperseTimer > 0.0f && m.hasAvoidPos && distXZ(m.pos, m.avoidPos) < 20.0f)
+                        ? std::min(chaseSpeed, std::max(patrolSpeed * 1.45f, 3.55f))
+                        : (patrolSpeed * 1.15f);
+
                 int blockedDoorId = -1;
                 const bool arrived = moveAlongPathOrDirect(
-                    m, patrolSpeed * 1.15f, dt, map, interactables, closedDoorMask, false, blockedDoorId);
+                    m, searchMoveSpeed, dt, map, interactables, closedDoorMask, false, blockedDoorId);
                 if (arrived) {
                     // Sweep head left and right searching dark corners
                     m.yaw = normalizeAngle(m.yaw + std::sin(animClock_ * 2.6f + static_cast<float>(m.id)) * 1.8f * dt);
@@ -1062,7 +1363,7 @@ glm::vec3 MonsterManager::chooseSafeWaveSpawnPosCoop(const BunkerMap& map,
     auto minDistToAlivePlayers = [&](const glm::vec3& p) {
         float minD = 1e9f;
         for (int i = 0; i < 2; ++i) {
-            if (players[static_cast<std::size_t>(i)].isAlive()) {
+            if (!players[static_cast<std::size_t>(i)].isDeadSpectator()) {
                 minD = std::min(minD, distXZ(p, players[static_cast<std::size_t>(i)].position()));
             }
         }
@@ -1145,6 +1446,9 @@ int MonsterManager::onCoreCollectedCoop(int coresCollected,
         m.pathIndex = 0;
         m.repathTimer = 0.0f;
         m.hasPatrolTarget = false;
+        m.campTimer = 0.0f;
+        m.disperseTimer = 0.0f;
+        m.hasAvoidPos = false;
         m.alertIntensity = 0.55f;
         ++newlyActivated;
 
@@ -1160,19 +1464,21 @@ int MonsterManager::onCoreCollectedCoop(int coresCollected,
 
 GridCoord MonsterManager::pickMimicLureWaypoint(Monster& monster,
                                                 const BunkerMap& map,
-                                                const std::array<Player, 2>& players) {
+                                                const std::array<Player, 2>& players,
+                                                const std::vector<AvoidZone>& avoidZones) {
     if (map.patrolWaypoints.empty()) {
         return clampToWalkableCell(map, map.exitPos);
     }
 
-    const bool p0Alive = players[0].isAlive();
-    const bool p1Alive = players[1].isAlive();
+    const bool p0Valid = players[0].isAlive() && !isHiddenUnseenInLocker(players[0]);
+    const bool p1Valid = players[1].isAlive() && !isHiddenUnseenInLocker(players[1]);
+    const bool hasAnchor = p0Valid || p1Valid;
     glm::vec3 anchor = map.exitPos;
-    if (p0Alive && p1Alive) {
+    if (p0Valid && p1Valid) {
         anchor = (players[0].position() + players[1].position()) * 0.5f;
-    } else if (p0Alive) {
+    } else if (p0Valid) {
         anchor = players[0].position();
-    } else if (p1Alive) {
+    } else if (p1Valid) {
         anchor = players[1].position();
     }
 
@@ -1193,20 +1499,53 @@ GridCoord MonsterManager::pickMimicLureWaypoint(Monster& monster,
         const glm::vec3 wpPos = tileToWorld(wp, 0.0f);
         float score = rng_.rangeFloat(0.0f, 14.0f);
 
-        // Prefer sectors between the two players (sweet spot ~12..28m from alive players)
-        const float dAnchor = distXZ(wpPos, anchor);
-        score += clamp(34.0f - dAnchor, 0.0f, 34.0f) * 0.65f;
+        if (hasAnchor) {
+            // Prefer sectors between unhidden alive players (sweet spot ~12..28m)
+            const float dAnchor = distXZ(wpPos, anchor);
+            score += clamp(34.0f - dAnchor, 0.0f, 34.0f) * 0.65f;
 
-        float minPlayerDist = 999.0f;
-        for (int p = 0; p < 2; ++p) {
-            if (players[static_cast<std::size_t>(p)].isAlive()) {
-                minPlayerDist = std::min(minPlayerDist, distXZ(wpPos, players[static_cast<std::size_t>(p)].position()));
+            float minPlayerDist = 999.0f;
+            for (int p = 0; p < 2; ++p) {
+                const Player& pl = players[static_cast<std::size_t>(p)];
+                if (pl.isAlive() && !isHiddenUnseenInLocker(pl)) {
+                    minPlayerDist = std::min(minPlayerDist, distXZ(wpPos, pl.position()));
+                }
+            }
+            if (minPlayerDist >= 10.0f && minPlayerDist <= 28.0f) {
+                score += 14.0f;
+            } else if (minPlayerDist < 6.0f) {
+                score -= 10.0f;
             }
         }
-        if (minPlayerDist >= 10.0f && minPlayerDist <= 28.0f) {
-            score += 14.0f;
-        } else if (minPlayerDist < 6.0f) {
-            score -= 10.0f;
+
+        // Anti-camping penalties: strongly repel Mimic away from downed bodies & unseen lockers.
+        const SectorId wpSec = map.getSector(wp);
+        for (const auto& zone : avoidZones) {
+            const float dZone = distXZ(wpPos, zone.pos);
+            const SectorId zoneSec = map.getSector(worldToTile(zone.pos));
+            if (zone.isDowned) {
+                if (dZone < 16.0f) {
+                    score -= 50.0f;
+                }
+                if (wpSec != zoneSec) {
+                    score += 6.0f;
+                }
+            } else {
+                if (dZone < 14.0f) {
+                    score -= 45.0f;
+                }
+                if (wpSec != zoneSec) {
+                    score += 4.0f;
+                }
+            }
+        }
+
+        if (monster.hasAvoidPos && monster.disperseTimer > 0.0f) {
+            const float dAvoid = distXZ(wpPos, monster.avoidPos);
+            if (dAvoid < 16.0f) {
+                score -= 55.0f;
+            }
+            score += std::min(dAvoid, 32.0f) * 0.75f;
         }
 
         if (score > bestScore) {
@@ -1225,42 +1564,20 @@ GridCoord MonsterManager::pickMimicLureWaypoint(Monster& monster,
 void MonsterManager::applyCoopPostHitBackoff(Monster& monster,
                                              const glm::vec3& downedPos,
                                              const BunkerMap& map,
-                                             const std::vector<bool>& closedDoorMask) {
-    monster.targetLockerId = -1;
-    monster.breakingDoorId = -1;
-    monster.state = MonsterState::Search;
-    monster.stateTimer = balance_.coopPostHitBackoffSec;
-    monster.path.clear();
-    monster.pathIndex = 0;
-    monster.hasPatrolTarget = false;
-    monster.searchSubTimer = 0.0f;
-
-    if (balance_.mode == ChallengeMode::Nightmare || map.patrolWaypoints.empty()) {
-        return;
-    }
-
-    // Pick a distant patrol waypoint away from the downed player so the monster stalks off
-    // rather than camping on top of the downed survivor during Easy/Normal rescues.
-    int bestIdx = -1;
-    float bestDist = -1.0f;
-    for (std::size_t i = 0; i < map.patrolWaypoints.size(); ++i) {
-        const glm::vec3 wpWorld = tileToWorld(map.patrolWaypoints[i], 0.0f);
-        const float d = distXZ(wpWorld, downedPos);
-        if (d > bestDist) {
-            bestDist = d;
-            bestIdx = static_cast<int>(i);
-        }
-    }
-    if (bestIdx >= 0) {
-        monster.patrolWaypointIndex = bestIdx;
-        monster.lastKnownPlayerPos = tileToWorld(map.patrolWaypoints[static_cast<std::size_t>(bestIdx)], 0.0f);
-        monster.targetPos = monster.lastKnownPlayerPos;
-        computePathTo(monster, map, closedDoorMask, monster.targetPos, -1.0f);
-        if (monster.path.empty()) {
-            computePathTo(monster, map, closedDoorMask, monster.targetPos, DEFAULT_CLOSED_DOOR_PENALTY);
-        }
-        monster.searchSubTimer = balance_.coopPostHitBackoffSec;
-    }
+                                             const std::vector<bool>& closedDoorMask,
+                                             const std::vector<AvoidZone>& avoidZones) {
+    // Disperse away from downed body on ALL difficulties (Easy, Normal, AND Nightmare!)
+    // so no monster ever camps on top of a downed teammate.
+    std::vector<AvoidZone> zonesWithBody = avoidZones;
+    zonesWithBody.push_back(AvoidZone{downedPos, true});
+    forceDisperseFrom(monster,
+                      downedPos,
+                      20.0f,
+                      downedDisperseSec(),
+                      map,
+                      closedDoorMask,
+                      zonesWithBody,
+                      /*keepSearchStateBriefly=*/true);
 }
 
 MonsterUpdateResult MonsterManager::updateCoop(float dt,
@@ -1277,6 +1594,16 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
     animClock_ += dt;
     std::vector<bool> closedDoorMask = interactables.buildClosedDoorMask();
     const auto& noiseEvents = noiseBus.events();
+
+    std::vector<AvoidZone> avoidZones;
+    for (int p = 0; p < 2; ++p) {
+        const Player& pl = players[static_cast<std::size_t>(p)];
+        if (pl.isDowned()) {
+            avoidZones.push_back(AvoidZone{pl.position(), true});
+        } else if (isHiddenUnseenInLocker(pl)) {
+            avoidZones.push_back(AvoidZone{pl.position(), false});
+        }
+    }
 
     // Validate existing locker targets against both players
     for (auto& m : monsters_) {
@@ -1372,7 +1699,7 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
         if (m.type == MonsterType::Watcher) {
             const Player* const watched[2] = {&players[0], &players[1]};
             updateWatcher(m, dt, map, interactables, closedDoorMask, watched, 2,
-                          noiseBus, soundEvents, result);
+                          avoidZones, noiseBus, soundEvents, result);
             continue;
         }
 
@@ -1404,6 +1731,12 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
         // MIMIC UNIT-09 SPECIALIZED STATES: MimicLure & MimicReveal
         // =========================================================================
         if (m.type == MonsterType::Mimic && m.state == MonsterState::MimicLure) {
+            if (m.disperseTimer > 0.0f) {
+                m.disperseTimer = std::max(0.0f, m.disperseTimer - dt);
+                if (m.disperseTimer <= 0.0f) {
+                    m.hasAvoidPos = false;
+                }
+            }
             m.mimicDisguised = true;
             m.mimicFlashlightOn = true;
             m.mimicRevealProgress = std::max(0.0f, m.mimicRevealProgress - 2.0f * dt);
@@ -1481,6 +1814,9 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
             }
 
             if (shouldUnmask) {
+                m.disperseTimer = 0.0f;
+                m.hasAvoidPos = false;
+                m.campTimer = 0.0f;
                 m.state = MonsterState::MimicReveal;
                 m.stateTimer = balance_.mimicRevealDuration;
                 m.mimicDisguised = false;
@@ -1503,9 +1839,39 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                 continue;
             }
 
+            // Anti-camping for disguised Mimic near downed bodies & unseen lockers
+            bool mimicNearAvoid = false;
+            for (const auto& zone : avoidZones) {
+                const float limitDist = zone.isDowned ? 8.5f : 7.5f;
+                if (distXZ(m.pos, zone.pos) <= limitDist) {
+                    mimicNearAvoid = true;
+                    const bool alreadyDispersingHere =
+                        m.disperseTimer > 0.0f && m.hasAvoidPos && distXZ(m.avoidPos, zone.pos) <= 3.0f;
+                    if (!alreadyDispersingHere) {
+                        m.campTimer += dt;
+                        const float campLimit = zone.isDowned ? 1.8f : unseenLockerCampLimitSec();
+                        if (m.campTimer >= campLimit) {
+                            forceDisperseFrom(m,
+                                              zone.pos,
+                                              zone.isDowned ? 20.0f : 18.0f,
+                                              zone.isDowned ? 10.0f : unseenLockerDisperseSec(),
+                                              map,
+                                              closedDoorMask,
+                                              avoidZones);
+                        }
+                    }
+                    break;
+                }
+            }
+            if (!mimicNearAvoid) {
+                m.campTimer = std::max(0.0f, m.campTimer - dt * 1.5f);
+            }
+
             // Periodic Bait: alternating 3D stolen voice replay & fake radio ping
+            const bool suppressBaitNearAvoid =
+                m.disperseTimer > 0.0f && m.hasAvoidPos && distXZ(m.pos, m.avoidPos) < 12.0f;
             m.mimicBaitTimer -= dt;
-            if (m.mimicBaitTimer <= 0.0f && baitRangeEligible && !anyTooCloseDirectLos) {
+            if (m.mimicBaitTimer <= 0.0f && baitRangeEligible && !anyTooCloseDirectLos && !suppressBaitNearAvoid) {
                 MimicBaitEvent bait;
                 bait.monsterId = m.id;
                 bait.pos = m.pos + glm::vec3(0.0f, 1.55f, 0.0f);
@@ -1525,7 +1891,8 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
 
             // Periodic Fake Partner-Colored Glowstick drop
             m.mimicGlowstickTimer -= dt;
-            if (m.mimicGlowstickTimer <= 0.0f && nearestAliveDist >= 8.0f && nearestAliveDist <= 36.0f) {
+            if (m.mimicGlowstickTimer <= 0.0f && nearestAliveDist >= 8.0f && nearestAliveDist <= 36.0f &&
+                !suppressBaitNearAvoid) {
                 const glm::vec3 fakeColor = (m.mimicDisguisePlayerId == 0)
                                                 ? COOP_HOST_GLOWSTICK_COLOR
                                                 : COOP_CLIENT_GLOWSTICK_COLOR;
@@ -1538,21 +1905,28 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                 m.mimicGlowstickTimer = rng_.rangeFloat(22.0f, 32.0f);
             }
 
-            // Roam corridors at player-like pace (3.1 m/s)
+            // Roam corridors at player-like pace (3.1 m/s), brisker while dispersing away
             m.repathTimer = std::max(0.0f, m.repathTimer - dt);
-            if (!m.hasPatrolTarget || m.path.empty() || m.repathTimer <= 0.0f) {
+            if (!m.hasPatrolTarget || m.path.empty() || m.pathIndex >= m.path.size()) {
                 if (!m.hasPatrolTarget) {
-                    const GridCoord wp = pickMimicLureWaypoint(m, map, players);
+                    const GridCoord wp = pickMimicLureWaypoint(m, map, players, avoidZones);
                     m.targetPos = tileToWorld(wp, 0.0f);
                     m.hasPatrolTarget = true;
                 }
-                computePathTo(m, map, closedDoorMask, m.targetPos, DEFAULT_CLOSED_DOOR_PENALTY);
-                m.repathTimer = 1.5f;
+                computePathTo(m, map, closedDoorMask, m.targetPos, -1.0f);
+                if (m.path.empty()) {
+                    computePathTo(m, map, closedDoorMask, m.targetPos, DEFAULT_CLOSED_DOOR_PENALTY);
+                }
             }
+
+            const float mimicLureMoveSpeed =
+                (m.disperseTimer > 0.0f && m.hasAvoidPos && distXZ(m.pos, m.avoidPos) < 20.0f)
+                    ? std::max(MIMIC_LURE_SPEED * balance_.patrolSpeedScale * 1.25f, 3.55f)
+                    : (MIMIC_LURE_SPEED * balance_.patrolSpeedScale);
 
             int blockedDoorId = -1;
             const bool arrived = moveAlongPathOrDirect(
-                m, MIMIC_LURE_SPEED * balance_.patrolSpeedScale, dt, map, interactables, closedDoorMask, true, blockedDoorId);
+                m, mimicLureMoveSpeed, dt, map, interactables, closedDoorMask, true, blockedDoorId);
             if (blockedDoorId >= 0) {
                 const GridCoord start = clampToWalkableCell(map, m.pos);
                 const GridCoord goal = clampToWalkableCell(map, m.targetPos);
@@ -1607,6 +1981,13 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
         // STANDARD MULTI-PLAYER SENSORY & FSM (Sentinel, Listener, Revealed Mimic)
         // =========================================================================
 
+        if (m.disperseTimer > 0.0f) {
+            m.disperseTimer = std::max(0.0f, m.disperseTimer - dt);
+            if (m.disperseTimer <= 0.0f) {
+                m.hasAvoidPos = false;
+            }
+        }
+
         // 1. Vision check across BOTH alive players (pick closest visible alive player)
         bool seesAnyPlayer = false;
         int seenPlayerIdx = -1;
@@ -1629,6 +2010,10 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
         NoiseEvent strongestNoise{};
         float bestNoisePriority = -1.0f;
         for (const auto& evt : noiseEvents) {
+            if (m.disperseTimer > 0.0f && m.hasAvoidPos &&
+                !isLoudSoundForDisperseBreak(evt, m.avoidPos)) {
+                continue;
+            }
             float d = 0.0f;
             if (!m.canHearNoise(evt, &d, balance_)) {
                 continue;
@@ -1650,6 +2035,9 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
             players[static_cast<std::size_t>(clamp(m.targetPlayerIndex, 0, 1))].activeLockerId() == m.targetLockerId;
 
         if (chasingCompromisedLocker) {
+            m.disperseTimer = 0.0f;
+            m.hasAvoidPos = false;
+            m.campTimer = 0.0f;
             if (const LockerRuntime* locker = interactables.getLocker(m.targetLockerId)) {
                 m.lastKnownPlayerPos = locker->standPos;
                 m.targetPos = locker->standPos;
@@ -1659,6 +2047,9 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                 }
             }
         } else if (seesAnyPlayer) {
+            m.disperseTimer = 0.0f;
+            m.hasAvoidPos = false;
+            m.campTimer = 0.0f;
             m.targetPlayerIndex = seenPlayerIdx;
             m.lastKnownPlayerPos = players[static_cast<std::size_t>(seenPlayerIdx)].position();
             m.targetPos = m.lastKnownPlayerPos;
@@ -1685,6 +2076,9 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
         } else if (heardNoise && !(strongestNoise.type == NoiseType::DecoyBeep &&
                                    m.state == MonsterState::Search &&
                                    distXZ(m.pos, strongestNoise.pos) < 2.5f)) {
+            m.disperseTimer = 0.0f;
+            m.hasAvoidPos = false;
+            m.campTimer = 0.0f;
             m.lastKnownPlayerPos = strongestNoise.pos;
             m.targetPos = strongestNoise.pos;
             // Pick closest alive player to noise origin for targetPlayerIndex bookkeeping
@@ -1713,6 +2107,72 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
             }
         }
 
+        // 3b. Co-op anti-camping (downed bodies & unseen lockers) when not actively seeing/chasing a live target
+        if (!chasingCompromisedLocker && !seesAnyPlayer && !avoidZones.empty()) {
+            const AvoidZone* triggeredZone = nullptr;
+            // Prioritize downed-body avoidance first, then occupied unseen lockers.
+            for (const auto& zone : avoidZones) {
+                if (zone.isDowned && distXZ(m.pos, zone.pos) <= 8.5f) {
+                    triggeredZone = &zone;
+                    break;
+                }
+            }
+            if (triggeredZone == nullptr) {
+                for (const auto& zone : avoidZones) {
+                    if (!zone.isDowned && distXZ(m.pos, zone.pos) <= 7.5f) {
+                        triggeredZone = &zone;
+                        break;
+                    }
+                }
+            }
+
+            // Cap local Search near unseen lockers, or immediately disperse if searching near a downed body.
+            if (m.state == MonsterState::Search && m.disperseTimer <= 0.0f) {
+                bool dispersedDowned = false;
+                for (const auto& zone : avoidZones) {
+                    if (zone.isDowned &&
+                        (distXZ(m.pos, zone.pos) <= 8.5f || distXZ(m.lastKnownPlayerPos, zone.pos) <= 8.5f)) {
+                        forceDisperseFrom(m, zone.pos, 20.0f, 10.0f, map, closedDoorMask, avoidZones);
+                        dispersedDowned = true;
+                        break;
+                    }
+                }
+                if (!dispersedDowned) {
+                    for (const auto& zone : avoidZones) {
+                        if (!zone.isDowned &&
+                            (distXZ(m.pos, zone.pos) <= 7.5f || distXZ(m.lastKnownPlayerPos, zone.pos) <= 7.5f)) {
+                            m.stateTimer = std::min(m.stateTimer, unseenLockerSearchCapSec());
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (triggeredZone != nullptr &&
+                (m.state == MonsterState::Patrol || m.state == MonsterState::Search)) {
+                const bool alreadyDispersingHere =
+                    m.disperseTimer > 0.0f && m.hasAvoidPos &&
+                    distXZ(m.avoidPos, triggeredZone->pos) <= 3.0f;
+                if (!alreadyDispersingHere) {
+                    m.campTimer += dt;
+                    const float campLimit = triggeredZone->isDowned ? 1.8f : unseenLockerCampLimitSec();
+                    if (m.campTimer >= campLimit) {
+                        forceDisperseFrom(m,
+                                          triggeredZone->pos,
+                                          triggeredZone->isDowned ? 20.0f : 18.0f,
+                                          triggeredZone->isDowned ? 10.0f : unseenLockerDisperseSec(),
+                                          map,
+                                          closedDoorMask,
+                                          avoidZones);
+                    }
+                }
+            } else if (triggeredZone == nullptr) {
+                m.campTimer = std::max(0.0f, m.campTimer - dt * 1.5f);
+            }
+        } else if (avoidZones.empty()) {
+            m.campTimer = std::max(0.0f, m.campTimer - dt * 1.5f);
+        }
+
         // 4. FSM Execution
         const float patrolEscalation = (balance_.mode == ChallengeMode::Nightmare)
                                            ? (1.0f + 0.03f * static_cast<float>(coresCollected_))
@@ -1736,16 +2196,22 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
 
         m.repathTimer = std::max(0.0f, m.repathTimer - dt);
 
-        // Anchor position for patrol biasing (nearest alive player)
-        glm::vec3 patrolBiasPos = map.exitPos;
-        if (players[0].isAlive() && players[1].isAlive()) {
+        // Anchor position for patrol biasing (nearest unhidden alive player; NEVER downed or unseen locker!)
+        const bool p0BiasValid = players[0].isAlive() && !isHiddenUnseenInLocker(players[0]);
+        const bool p1BiasValid = players[1].isAlive() && !isHiddenUnseenInLocker(players[1]);
+        glm::vec3 patrolBiasPos{0.0f};
+        const glm::vec3* patrolBiasPtr = nullptr;
+        if (p0BiasValid && p1BiasValid) {
             patrolBiasPos = (distXZ(m.pos, players[0].position()) <= distXZ(m.pos, players[1].position()))
                                 ? players[0].position()
                                 : players[1].position();
-        } else if (players[0].isAlive()) {
+            patrolBiasPtr = &patrolBiasPos;
+        } else if (p0BiasValid) {
             patrolBiasPos = players[0].position();
-        } else if (players[1].isAlive()) {
+            patrolBiasPtr = &patrolBiasPos;
+        } else if (p1BiasValid) {
             patrolBiasPos = players[1].position();
+            patrolBiasPtr = &patrolBiasPos;
         }
 
         const int targetIdx = clamp(m.targetPlayerIndex, 0, 1);
@@ -1767,9 +2233,11 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                             m.mimicRevealProgress = 0.0f;
                             m.mimicOutOfSightTimer = 0.0f;
                             m.state = MonsterState::MimicLure;
-                            m.hasPatrolTarget = false;
-                            m.path.clear();
-                            m.repathTimer = 0.0f;
+                            if (m.disperseTimer <= 0.0f) {
+                                m.hasPatrolTarget = false;
+                                m.path.clear();
+                                m.repathTimer = 0.0f;
+                            }
                             break;
                         }
                     } else {
@@ -1777,19 +2245,26 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                     }
                 }
 
-                if (!m.hasPatrolTarget || m.path.empty() || m.repathTimer <= 0.0f) {
+                if (!m.hasPatrolTarget || m.path.empty() || m.pathIndex >= m.path.size()) {
                     if (!m.hasPatrolTarget) {
-                        const GridCoord wp = pickNextPatrolWaypoint(m, map, patrolBiasPos);
+                        const GridCoord wp = pickNextPatrolWaypoint(m, map, patrolBiasPtr, avoidZones);
                         m.targetPos = tileToWorld(wp, 0.0f);
                         m.hasPatrolTarget = true;
                     }
-                    computePathTo(m, map, closedDoorMask, m.targetPos, DEFAULT_CLOSED_DOOR_PENALTY);
-                    m.repathTimer = 1.4f;
+                    computePathTo(m, map, closedDoorMask, m.targetPos, -1.0f);
+                    if (m.path.empty()) {
+                        computePathTo(m, map, closedDoorMask, m.targetPos, DEFAULT_CLOSED_DOOR_PENALTY);
+                    }
                 }
+
+                const float effectivePatrolSpeed =
+                    (m.disperseTimer > 0.0f && m.hasAvoidPos && distXZ(m.pos, m.avoidPos) < 20.0f)
+                        ? std::min(chaseSpeed, std::max(patrolSpeed * 1.45f, 3.55f))
+                        : patrolSpeed;
 
                 int blockedDoorId = -1;
                 const bool arrived = moveAlongPathOrDirect(
-                    m, patrolSpeed, dt, map, interactables, closedDoorMask, true, blockedDoorId);
+                    m, effectivePatrolSpeed, dt, map, interactables, closedDoorMask, true, blockedDoorId);
 
                 if (blockedDoorId >= 0) {
                     const GridCoord start = clampToWalkableCell(map, m.pos);
@@ -1798,6 +2273,13 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                     if (!detour.empty()) {
                         m.path = std::move(detour);
                         m.pathIndex = (m.path.size() > 1) ? 1 : 0;
+                    } else if (m.disperseTimer > 0.0f && m.hasAvoidPos &&
+                               distXZ(m.pos, m.avoidPos) < 14.0f) {
+                        m.preBreakState = MonsterState::Patrol;
+                        m.breakingDoorId = blockedDoorId;
+                        m.state = MonsterState::BreakDoor;
+                        m.stateTimer = 0.0f;
+                        m.vel = glm::vec3(0.0f);
                     } else {
                         m.hasPatrolTarget = false;
                         m.path.clear();
@@ -1874,16 +2356,36 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                     m.vel = glm::vec3(0.0f);
                 } else if (!seesAnyPlayer && !chasingCompromisedLocker &&
                            (arrived || distXZ(m.pos, m.lastKnownPlayerPos) < 0.85f)) {
-                    m.state = MonsterState::Search;
-                    m.stateTimer = ((m.type == MonsterType::Mimic)
-                                        ? MIMIC_SEARCH_DURATION
-                                        : ((m.type == MonsterType::Sentinel)
-                                               ? SENTINEL_SEARCH_DURATION
-                                               : LISTENER_SEARCH_DURATION)) *
-                                   balance_.searchDurationScale;
-                    m.searchSubTimer = 0.0f;
-                    m.path.clear();
-                    m.pathIndex = 0;
+                    bool dispersedDowned = false;
+                    for (const auto& zone : avoidZones) {
+                        if (zone.isDowned &&
+                            (distXZ(m.pos, zone.pos) <= 8.5f ||
+                             distXZ(m.lastKnownPlayerPos, zone.pos) <= 8.5f)) {
+                            forceDisperseFrom(m, zone.pos, 20.0f, 10.0f, map, closedDoorMask, avoidZones);
+                            dispersedDowned = true;
+                            break;
+                        }
+                    }
+                    if (!dispersedDowned) {
+                        m.state = MonsterState::Search;
+                        m.stateTimer = ((m.type == MonsterType::Mimic)
+                                            ? MIMIC_SEARCH_DURATION
+                                            : ((m.type == MonsterType::Sentinel)
+                                                   ? SENTINEL_SEARCH_DURATION
+                                                   : LISTENER_SEARCH_DURATION)) *
+                                       balance_.searchDurationScale;
+                        for (const auto& zone : avoidZones) {
+                            if (!zone.isDowned &&
+                                (distXZ(m.pos, zone.pos) <= 7.5f ||
+                                 distXZ(m.lastKnownPlayerPos, zone.pos) <= 7.5f)) {
+                                m.stateTimer = std::min(m.stateTimer, unseenLockerSearchCapSec());
+                                break;
+                            }
+                        }
+                        m.searchSubTimer = 0.0f;
+                        m.path.clear();
+                        m.pathIndex = 0;
+                    }
                 }
                 break;
             }
@@ -1936,9 +2438,11 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                             m.mimicRevealProgress = 0.0f;
                             m.mimicOutOfSightTimer = 0.0f;
                             m.state = MonsterState::MimicLure;
-                            m.hasPatrolTarget = false;
-                            m.path.clear();
-                            m.repathTimer = 0.0f;
+                            if (m.disperseTimer <= 0.0f) {
+                                m.hasPatrolTarget = false;
+                                m.path.clear();
+                                m.repathTimer = 0.0f;
+                            }
                             break;
                         }
                     } else {
@@ -1947,14 +2451,36 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                 }
 
                 if (m.stateTimer <= 0.0f) {
-                    m.state = MonsterState::Patrol;
-                    m.hasPatrolTarget = false;
-                    m.path.clear();
-                    m.repathTimer = 0.0f;
+                    if (m.disperseTimer > 0.0f && m.hasPatrolTarget) {
+                        m.state = MonsterState::Patrol;
+                    } else {
+                        bool dispersed = false;
+                        for (const auto& zone : avoidZones) {
+                            const float checkDist = zone.isDowned ? 10.0f : 9.0f;
+                            if (distXZ(m.pos, zone.pos) <= checkDist ||
+                                distXZ(m.lastKnownPlayerPos, zone.pos) <= checkDist) {
+                                forceDisperseFrom(m,
+                                                  zone.pos,
+                                                  zone.isDowned ? 20.0f : 18.0f,
+                                                  zone.isDowned ? 10.0f : unseenLockerDisperseSec(),
+                                                  map,
+                                                  closedDoorMask,
+                                                  avoidZones);
+                                dispersed = true;
+                                break;
+                            }
+                        }
+                        if (!dispersed) {
+                            m.state = MonsterState::Patrol;
+                            m.hasPatrolTarget = false;
+                            m.path.clear();
+                            m.repathTimer = 0.0f;
+                        }
+                    }
                     break;
                 }
 
-                if (m.searchSubTimer <= 0.0f) {
+                if (m.disperseTimer <= 0.0f && m.searchSubTimer <= 0.0f) {
                     const GridCoord center = clampToWalkableCell(map, m.lastKnownPlayerPos);
                     std::vector<GridCoord> searchCells = map.walkableNeighbors(center);
                     searchCells.push_back(center);
@@ -1964,9 +2490,14 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                     m.searchSubTimer = 2.0f;
                 }
 
+                const float searchMoveSpeed =
+                    (m.disperseTimer > 0.0f && m.hasAvoidPos && distXZ(m.pos, m.avoidPos) < 20.0f)
+                        ? std::min(chaseSpeed, std::max(patrolSpeed * 1.45f, 3.55f))
+                        : (patrolSpeed * 1.15f);
+
                 int blockedDoorId = -1;
                 const bool arrived = moveAlongPathOrDirect(
-                    m, patrolSpeed * 1.15f, dt, map, interactables, closedDoorMask, false, blockedDoorId);
+                    m, searchMoveSpeed, dt, map, interactables, closedDoorMask, false, blockedDoorId);
                 if (arrived) {
                     m.yaw = normalizeAngle(m.yaw + std::sin(animClock_ * 2.6f + static_cast<float>(m.id)) * 1.8f * dt);
                 }
@@ -2003,7 +2534,7 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                             result.catchingMonsterIdByIndex[pi] = m.id;
                             result.catchingMonsterTypeByIndex[pi] = m.type;
                             result.rippedFromLockerByIndex[pi] = true;
-                            applyCoopPostHitBackoff(m, pl.position(), map, closedDoorMask);
+                            applyCoopPostHitBackoff(m, pl.position(), map, closedDoorMask, avoidZones);
                         }
                     }
                 }
@@ -2015,8 +2546,8 @@ MonsterUpdateResult MonsterManager::updateCoop(float dt,
                     result.catchingMonsterIdByIndex[pi] = m.id;
                     result.catchingMonsterTypeByIndex[pi] = m.type;
                     result.rippedFromLockerByIndex[pi] = false;
-                    // Back monster off so it stalks away rather than camping on top of downed player
-                    applyCoopPostHitBackoff(m, pl.position(), map, closedDoorMask);
+                    // Disperse monster away on ALL modes so it never camps on top of the downed player
+                    applyCoopPostHitBackoff(m, pl.position(), map, closedDoorMask, avoidZones);
                 }
             }
         }
@@ -2106,17 +2637,47 @@ void MonsterManager::relocateWatcher(Monster& monster,
     glm::vec3 best = monster.pos;
     for (const GridCoord wp : map.patrolWaypoints) {
         const glm::vec3 cand = tileToWorld(wp, 0.0f);
+        const SectorId candSec = map.getSector(wp);
         float minDist = 1e6f;
         bool visible = false;
+        float avoidPenalty = 0.0f;
         for (int p = 0; p < playerCount; ++p) {
-            if (!players[p]->isAlive()) {
+            const Player& pl = *players[p];
+            if (pl.isDeadSpectator()) {
                 continue;
             }
-            minDist = std::min(minDist, distXZ(cand, players[p]->position()));
-            visible = visible || Pathfinder::hasLineOfSight(map, closedDoorMask, players[p]->position(), cand);
+            const float d = distXZ(cand, pl.position());
+            minDist = std::min(minDist, d);
+            if (pl.isAlive() && !pl.inLocker()) {
+                visible = visible || Pathfinder::hasLineOfSight(map, closedDoorMask, pl.position(), cand);
+            }
+            if (pl.isDowned()) {
+                if (d < 20.0f) {
+                    avoidPenalty -= 80.0f;
+                }
+                if (candSec != map.getSector(worldToTile(pl.position()))) {
+                    avoidPenalty += 20.0f;
+                }
+            } else if (isHiddenUnseenInLocker(pl)) {
+                if (d < 18.0f) {
+                    avoidPenalty -= 70.0f;
+                }
+                if (candSec != map.getSector(worldToTile(pl.position()))) {
+                    avoidPenalty += 15.0f;
+                }
+            }
         }
-        // Far away, but not across the whole bunker, and out of sight.
-        const float score = std::min(minDist, 30.0f) - (visible ? 100.0f : 0.0f);
+        if (monster.hasAvoidPos) {
+            const float dAvoid = distXZ(cand, monster.avoidPos);
+            if (dAvoid < 18.0f) {
+                avoidPenalty -= 70.0f;
+            }
+            if (candSec != map.getSector(worldToTile(monster.avoidPos))) {
+                avoidPenalty += 15.0f;
+            }
+        }
+        // Far away, out of sight, and well clear of downed bodies & unseen lockers.
+        const float score = std::min(minDist, 30.0f) - (visible ? 100.0f : 0.0f) + avoidPenalty;
         if (score > bestScore) {
             bestScore = score;
             best = cand;
@@ -2132,6 +2693,7 @@ void MonsterManager::relocateWatcher(Monster& monster,
     monster.breakingDoorId = -1;
     monster.retreatPending = false;
     monster.observedTime = 0.0f;
+    monster.campTimer = 0.0f;
 }
 
 void MonsterManager::updateWatcher(Monster& m,
@@ -2141,9 +2703,17 @@ void MonsterManager::updateWatcher(Monster& m,
                                    std::vector<bool>& closedDoorMask,
                                    const Player* const* players,
                                    int playerCount,
+                                   const std::vector<AvoidZone>& avoidZones,
                                    NoiseBus& noiseBus,
                                    std::vector<SoundEvent>& soundEvents,
                                    MonsterUpdateResult& result) {
+    if (m.disperseTimer > 0.0f) {
+        m.disperseTimer = std::max(0.0f, m.disperseTimer - dt);
+        if (m.disperseTimer <= 0.0f) {
+            m.hasAvoidPos = false;
+        }
+    }
+
     if (m.stunTimer > 0.0f) {
         m.stunTimer = std::max(0.0f, m.stunTimer - dt);
         m.vel = glm::vec3(0.0f);
@@ -2224,6 +2794,9 @@ void MonsterManager::updateWatcher(Monster& m,
     }
 
     if (target >= 0) {
+        m.disperseTimer = 0.0f;
+        m.hasAvoidPos = false;
+        m.campTimer = 0.0f;
         const Player& pl = *players[target];
         m.targetPlayerIndex = target;
         m.lastKnownPlayerPos = pl.position();
@@ -2237,11 +2810,53 @@ void MonsterManager::updateWatcher(Monster& m,
         }
     } else {
         for (const auto& evt : noiseBus.events()) {
+            if (m.disperseTimer > 0.0f && m.hasAvoidPos &&
+                !isLoudSoundForDisperseBreak(evt, m.avoidPos)) {
+                continue;
+            }
             if (m.canHearNoise(evt, nullptr, balance_)) {
+                m.disperseTimer = 0.0f;
+                m.hasAvoidPos = false;
                 m.lastKnownPlayerPos = evt.pos;
                 m.state = MonsterState::Search;
                 m.repathTimer = 0.0f;
             }
+        }
+
+        // Anti-camping for Watcher near downed bodies & occupied unseen lockers
+        const AvoidZone* nearZone = nullptr;
+        for (const auto& zone : avoidZones) {
+            if (zone.isDowned && distXZ(m.pos, zone.pos) <= 8.5f) {
+                nearZone = &zone;
+                break;
+            }
+        }
+        if (nearZone == nullptr) {
+            for (const auto& zone : avoidZones) {
+                if (!zone.isDowned && distXZ(m.pos, zone.pos) <= 7.5f) {
+                    nearZone = &zone;
+                    break;
+                }
+            }
+        }
+
+        if (nearZone != nullptr) {
+            const bool searchingDowned =
+                nearZone->isDowned &&
+                m.state == MonsterState::Search &&
+                distXZ(m.lastKnownPlayerPos, nearZone->pos) <= 8.5f;
+            m.campTimer += dt;
+            const float campLimit = nearZone->isDowned ? 1.8f : unseenLockerCampLimitSec();
+            if (searchingDowned || m.campTimer >= campLimit) {
+                m.avoidPos = nearZone->pos;
+                m.hasAvoidPos = true;
+                m.disperseTimer = nearZone->isDowned ? 10.0f : unseenLockerDisperseSec();
+                m.campTimer = 0.0f;
+                relocateWatcher(m, map, closedDoorMask, players, playerCount);
+                return;
+            }
+        } else {
+            m.campTimer = std::max(0.0f, m.campTimer - dt * 1.5f);
         }
     }
 
@@ -2266,10 +2881,21 @@ void MonsterManager::updateWatcher(Monster& m,
         if (m.state == MonsterState::Patrol) {
             speed = 2.2f * balance_.patrolSpeedScale;
             if (!m.hasPatrolTarget) {
-                const glm::vec3 bias = (players[0]->isAlive() || playerCount < 2)
-                                           ? players[0]->position()
-                                           : players[1]->position();
-                m.targetPos = tileToWorld(pickNextPatrolWaypoint(m, map, bias), 0.0f);
+                glm::vec3 biasPos{0.0f};
+                const glm::vec3* biasPtr = nullptr;
+                float bestBiasDist = 1e9f;
+                for (int p = 0; p < playerCount; ++p) {
+                    const Player& pl = *players[p];
+                    if (pl.isAlive() && !isHiddenUnseenInLocker(pl)) {
+                        const float d = distXZ(m.pos, pl.position());
+                        if (d < bestBiasDist) {
+                            bestBiasDist = d;
+                            biasPos = pl.position();
+                            biasPtr = &biasPos;
+                        }
+                    }
+                }
+                m.targetPos = tileToWorld(pickNextPatrolWaypoint(m, map, biasPtr, avoidZones), 0.0f);
                 m.hasPatrolTarget = true;
                 m.repathTimer = 0.0f;
             }
@@ -2295,9 +2921,23 @@ void MonsterManager::updateWatcher(Monster& m,
             m.breakingDoorId = blockedDoorId;
             m.state = MonsterState::BreakDoor;
         } else if (target < 0 && (arrived || distXZ(m.pos, m.targetPos) < 0.85f)) {
-            m.state = MonsterState::Patrol;
-            m.hasPatrolTarget = false;
-            m.path.clear();
+            bool relocated = false;
+            for (const auto& zone : avoidZones) {
+                const float r = zone.isDowned ? 10.0f : 9.0f;
+                if (distXZ(m.pos, zone.pos) <= r || distXZ(m.targetPos, zone.pos) <= r) {
+                    m.avoidPos = zone.pos;
+                    m.hasAvoidPos = true;
+                    m.disperseTimer = zone.isDowned ? 10.0f : unseenLockerDisperseSec();
+                    relocateWatcher(m, map, closedDoorMask, players, playerCount);
+                    relocated = true;
+                    break;
+                }
+            }
+            if (!relocated) {
+                m.state = MonsterState::Patrol;
+                m.hasPatrolTarget = false;
+                m.path.clear();
+            }
         }
     }
 
@@ -2346,7 +2986,11 @@ void MonsterManager::updateWatcher(Monster& m,
             result.catchingMonsterIdByIndex[pi] = m.id;
             result.catchingMonsterTypeByIndex[pi] = m.type;
             result.rippedFromLockerByIndex[pi] = pl.inLocker();
-            m.retreatPending = true; // stalks off instead of camping the body
+            m.avoidPos = pl.position();
+            m.hasAvoidPos = true;
+            m.disperseTimer = downedDisperseSec();
+            m.campTimer = 0.0f;
+            m.retreatPending = true; // stalks off & relocates well away from downed body
         }
     }
 }

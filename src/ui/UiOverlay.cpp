@@ -219,6 +219,37 @@ char scancodeToDigit(SDL_Scancode scancode) noexcept {
     return '\0';
 }
 
+std::string utf8Prefix(const std::string& text, float fraction) {
+    const float f = clamp(fraction, 0.0f, 1.0f);
+    if (f <= 0.0f || text.empty()) {
+        return {};
+    }
+    if (f >= 1.0f) {
+        return text;
+    }
+    std::size_t totalChars = 0;
+    for (unsigned char c : text) {
+        if ((c & 0xC0u) != 0x80u) {
+            ++totalChars;
+        }
+    }
+    const std::size_t keepChars = std::max<std::size_t>(
+        1u, static_cast<std::size_t>(std::ceil(static_cast<float>(totalChars) * f)));
+    std::size_t seen = 0;
+    std::size_t bytePos = 0;
+    while (bytePos < text.size()) {
+        const unsigned char c = static_cast<unsigned char>(text[bytePos]);
+        if ((c & 0xC0u) != 0x80u) {
+            if (seen >= keepChars) {
+                break;
+            }
+            ++seen;
+        }
+        ++bytePos;
+    }
+    return text.substr(0, bytePos);
+}
+
 } // namespace
 
 UiOverlay::~UiOverlay() {
@@ -2768,6 +2799,224 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
     }
 }
 
+void UiOverlay::renderRunIntroOverlay(const GameSession& session, int viewportW, int viewportH) {
+    const float duration = std::max(0.1f, session.introDuration());
+    const float elapsed = clamp(session.introElapsed(), 0.0f, duration);
+    const float outFade = 1.0f - smoothstep(3.9f, duration, elapsed);
+    if (outFade <= 0.005f) {
+        return;
+    }
+
+    const float w = static_cast<float>(viewportW);
+    const float h = static_cast<float>(viewportH);
+    const float s = computeUiScale(viewportW, viewportH);
+    const bool isCoop = session.isCoop();
+
+    // 1. Dark CRT curtain: eases smoothly 0.94 -> 0.58 by 2.4s, then dissolves 0.58 -> 0.0 over 3.9s - 5.2s
+    float curtainBase = 0.58f;
+    if (elapsed < 0.9f) {
+        curtainBase = lerp(0.94f, 0.86f, smoothstep(0.0f, 0.9f, elapsed));
+    } else if (elapsed < 2.4f) {
+        curtainBase = lerp(0.86f, 0.58f, smoothstep(0.9f, 2.4f, elapsed));
+    }
+    const float curtainAlpha = clamp(curtainBase * outFade, 0.0f, 1.0f);
+    batch_.drawRect(0.0f, 0.0f, w, h, glm::vec4(0.008f, 0.011f, 0.015f, curtainAlpha));
+
+    // 2. Subtle animated horizontal VHS tracking bar & boot lock-in flicker
+    const float trackBandH = 22.0f * s;
+    const float trackY = std::fmod(elapsed * h * 0.34f + h * 0.18f, h + trackBandH * 2.0f) - trackBandH;
+    batch_.drawRect(0.0f, trackY, w, trackBandH, glm::vec4(0.48f, 0.82f, 0.86f, 0.055f * outFade));
+    batch_.drawRect(0.0f, trackY + trackBandH * 0.46f, w, 2.0f * s,
+                    glm::vec4(0.76f, 0.96f, 0.96f, 0.13f * outFade));
+
+    if (elapsed < 0.95f) {
+        const float bootFrac = 1.0f - smoothstep(0.0f, 0.95f, elapsed);
+        const float glitchY = std::fmod(elapsed * 913.7f, 1.0f) * h;
+        batch_.drawRect(0.0f, glitchY, w, 3.0f * s, glm::vec4(0.88f, 0.94f, 0.92f, 0.16f * bootFrac));
+    }
+
+    // 3. Cinematic top & bottom letterbox bars that smoothly retract at the end
+    const float barFade = 1.0f - smoothstep(3.8f, duration, elapsed);
+    const float barMaxH = clamp(h * 0.092f, 42.0f * s, 76.0f * s);
+    const float barH = barMaxH * barFade;
+    const glm::vec4 accentBase = isCoop ? kColAmber : kColCyan;
+    if (barH > 0.5f) {
+        const glm::vec4 barCol(0.005f, 0.007f, 0.010f, 0.96f * barFade);
+        const glm::vec4 edgeCol(accentBase.r, accentBase.g, accentBase.b, 0.28f * barFade);
+        batch_.drawRect(0.0f, 0.0f, w, barH, barCol);
+        batch_.drawRect(0.0f, barH - 1.5f * s, w, 1.5f * s, edgeCol);
+        batch_.drawRect(0.0f, h - barH, w, barH, barCol);
+        batch_.drawRect(0.0f, h - barH, w, 1.5f * s, edgeCol);
+    }
+
+    // Subtle inset camcorder corner brackets inside the open letterbox frame
+    {
+        const float marginX = 24.0f * s;
+        const float marginY = barH + 16.0f * s;
+        const float arm = 24.0f * s;
+        const float thick = std::max(2.0f, 2.0f * s);
+        const glm::vec4 cornerCol(0.82f, 0.88f, 0.86f, 0.36f * outFade);
+        if (marginY * 2.0f + arm * 2.0f < h) {
+            batch_.drawRect(marginX, marginY, arm, thick, cornerCol);
+            batch_.drawRect(marginX, marginY, thick, arm, cornerCol);
+            batch_.drawRect(w - marginX - arm, marginY, arm, thick, cornerCol);
+            batch_.drawRect(w - marginX - thick, marginY, thick, arm, cornerCol);
+            batch_.drawRect(marginX, h - marginY - thick, arm, thick, cornerCol);
+            batch_.drawRect(marginX, h - marginY - arm, thick, arm, cornerCol);
+            batch_.drawRect(w - marginX - arm, h - marginY - thick, arm, thick, cornerCol);
+            batch_.drawRect(w - marginX - thick, h - marginY - arm, thick, arm, cornerCol);
+        }
+    }
+
+    // 4. Centered VCR telemetry frame with blinking ● REC header and staggered 3-line reveal
+    const float panelAlpha = smoothstep(0.08f, 0.42f, elapsed) * outFade;
+    if (panelAlpha > 0.01f) {
+        const RunIntroData& intro = session.introData();
+
+        struct IntroLineSpec {
+            const std::string* text;
+            float startSec;
+            float baseScale;
+            glm::vec4 color;
+        };
+        std::vector<IntroLineSpec> lines;
+        lines.reserve(3);
+        if (!intro.line1.empty()) {
+            lines.push_back({&intro.line1, 0.35f, 1.62f * s, kColWhite});
+        }
+        if (!intro.line2.empty()) {
+            lines.push_back({&intro.line2, 1.35f, 1.54f * s, glm::vec4(0.84f, 0.93f, 0.92f, 1.0f)});
+        }
+        if (!intro.line3.empty()) {
+            lines.push_back({&intro.line3, 2.45f, 1.54f * s, kColAmber});
+        }
+
+        const float panelW = std::min(w - 56.0f * s, 720.0f * s);
+        const float padX = 28.0f * s;
+        const float padY = 18.0f * s;
+        const float headerScale = 1.34f * s;
+        const float headerH = UiBatchRenderer::glyphHeight(headerScale);
+        const float dividerGap = 12.0f * s;
+        const float lineStep = 34.0f * s;
+        const float panelH = padY + headerH + dividerGap + 12.0f * s +
+                             static_cast<float>(std::max<std::size_t>(1u, lines.size())) * lineStep +
+                             padY + 6.0f * s;
+        const float panelX = (w - panelW) * 0.5f;
+        const float panelY = clamp((h - panelH) * 0.48f,
+                                   barH + 12.0f * s,
+                                   std::max(barH + 12.0f * s, h - barH - panelH - 12.0f * s));
+
+        drawPanel(panelX, panelY, panelW, panelH,
+                  glm::vec4(0.012f, 0.018f, 0.026f, 0.84f * panelAlpha),
+                  glm::vec4(accentBase.r, accentBase.g, accentBase.b, 0.68f * panelAlpha),
+                  1.6f * s);
+        batch_.drawRect(panelX, panelY, panelW, 3.0f * s,
+                        glm::vec4(accentBase.r, accentBase.g, accentBase.b, 0.92f * panelAlpha));
+        batch_.drawRect(panelX, panelY, 3.5f * s, panelH,
+                        glm::vec4(accentBase.r, accentBase.g, accentBase.b, 0.86f * panelAlpha));
+
+        // Header row: blinking ● REC + intro.header + subtle right tag
+        const float headerY = panelY + padY;
+        const float contentX = panelX + padX;
+        const float contentW = std::max(140.0f * s, panelW - padX * 2.0f);
+
+        const bool recOn = std::fmod(uiClock_, 0.95f) < 0.55f;
+        const std::string recPrefix = "● REC  ";
+        const float recPrefixW = batch_.measureTextWidth(recPrefix, headerScale);
+        if (recOn) {
+            batch_.drawText(contentX, headerY, headerScale, "●",
+                            glm::vec4(kColRed.r, kColRed.g, kColRed.b, panelAlpha));
+        }
+        batch_.drawText(contentX + UiBatchRenderer::glyphWidth(headerScale) * 1.4f, headerY,
+                        headerScale, "REC",
+                        glm::vec4(kColWhite.r, kColWhite.g, kColWhite.b, 0.92f * panelAlpha));
+
+        const std::string rightTag = isCoop ? "CO-OP LINK" : "VHS-SP";
+        const float tagScale = 1.16f * s;
+        const float tagW = batch_.measureTextWidth(rightTag, tagScale);
+        const bool showRightTag = (contentW - recPrefixW - tagW > 220.0f * s);
+        const float headerMaxW = std::max(
+            80.0f * s, contentW - recPrefixW - (showRightTag ? (tagW + 18.0f * s) : 0.0f));
+
+        const std::string headerTxt = intro.header.empty()
+            ? std::string("CAM-04 // BKR-NULL")
+            : intro.header;
+        drawFittedText(contentX + recPrefixW, headerY, headerScale, headerMaxW, headerTxt,
+                       glm::vec4(accentBase.r, accentBase.g, accentBase.b, 0.96f * panelAlpha));
+
+        if (showRightTag) {
+            const float tagY = headerY + (headerH - UiBatchRenderer::glyphHeight(tagScale)) * 0.5f;
+            const glm::vec4 tagCol = isCoop ? kColCyan : kColAmber;
+            batch_.drawTextRight(panelX + panelW - padX, tagY, tagScale, rightTag,
+                                 glm::vec4(tagCol.r, tagCol.g, tagCol.b, 0.78f * panelAlpha));
+        }
+
+        const float divY = headerY + headerH + dividerGap * 0.75f;
+        batch_.drawRect(contentX, divY, contentW, 1.2f * s,
+                        glm::vec4(accentBase.r, accentBase.g, accentBase.b, 0.36f * panelAlpha));
+
+        // Staggered story lines with UTF-8 safe typewriter + smooth fade-in
+        float curY = divY + 14.0f * s;
+        const float gutterW = 16.0f * s;
+        const float maxLineW = std::max(120.0f * s, contentW - gutterW);
+
+        for (const auto& spec : lines) {
+            if (elapsed >= spec.startSec) {
+                const float lineAge = elapsed - spec.startSec;
+                const float lineAlpha = smoothstep(0.0f, 0.28f, lineAge) * panelAlpha;
+                const float typeFrac = clamp(lineAge / 0.36f, 0.0f, 1.0f);
+
+                // Measure full string once so scale never jumps mid-typewriter
+                float lineScale = spec.baseScale;
+                const float fullW = batch_.measureTextWidth(*spec.text, lineScale);
+                if (fullW > maxLineW && fullW > 1.0f) {
+                    lineScale *= (maxLineW / fullW);
+                }
+
+                std::string visible = utf8Prefix(*spec.text, typeFrac);
+                if (typeFrac < 1.0f && std::fmod(uiClock_, 0.24f) < 0.14f) {
+                    visible += "_";
+                }
+
+                const float glyphH = UiBatchRenderer::glyphHeight(lineScale);
+                const float yOffset = (lineStep - glyphH) * 0.28f;
+                batch_.drawText(contentX, curY + yOffset, lineScale * 0.85f, "►",
+                                glm::vec4(accentBase.r, accentBase.g, accentBase.b, 0.75f * lineAlpha));
+                batch_.drawText(contentX + gutterW, curY + yOffset, lineScale, visible,
+                                glm::vec4(spec.color.r, spec.color.g, spec.color.b, lineAlpha));
+            }
+            curY += lineStep;
+        }
+
+        // Subtle tape-lock progress hairline along bottom inner edge of telemetry frame
+        const float progFrac = clamp(elapsed / duration, 0.0f, 1.0f);
+        batch_.drawRect(panelX + 2.0f * s, panelY + panelH - 3.5f * s,
+                        (panelW - 4.0f * s) * progFrac, 2.0f * s,
+                        glm::vec4(accentBase.r, accentBase.g, accentBase.b, 0.50f * panelAlpha));
+    }
+
+    // 5. Bottom-right skip prompt once unlocked (adapts via UiBatchRenderer text filter / gamepad state)
+    if (session.canSkipIntro()) {
+        const float skipAlpha =
+            smoothstep(RUN_INTRO_SKIP_UNLOCK_SEC, RUN_INTRO_SKIP_UNLOCK_SEC + 0.35f, elapsed) * outFade;
+        if (skipAlpha > 0.01f) {
+            const std::string skipHint = gamepadActive_
+                ? "[E] ÜBERSPRINGEN"
+                : "[LEERTASTE] / [E] ÜBERSPRINGEN";
+            float hintScale = 1.24f * s;
+            const float maxHintW = w * 0.48f;
+            const float rawHintW = batch_.measureTextWidth(skipHint, hintScale);
+            if (rawHintW > maxHintW && rawHintW > 1.0f) {
+                hintScale *= (maxHintW / rawHintW);
+            }
+            const float hintH = UiBatchRenderer::glyphHeight(hintScale);
+            const float hintY = h - std::max(barH * 0.5f, 26.0f * s) - hintH * 0.5f;
+            batch_.drawTextRight(w - 28.0f * s, hintY, hintScale, skipHint,
+                                 glm::vec4(0.84f, 0.90f, 0.88f, 0.86f * skipAlpha));
+        }
+    }
+}
+
 void UiOverlay::renderLoreClueOverlay(const GameSession& session, int viewportW, int viewportH) {
     const float duration = std::max(0.1f, session.loreOverlayDuration());
     const float remaining = clamp(session.loreOverlayTimer(), 0.0f, duration);
@@ -3647,7 +3896,11 @@ void UiOverlay::render(const GameSession& session,
                 break;
 
             case GameState::Playing:
-                renderPlayingHud(session, coopUi, viewportW, viewportH);
+                if (session.isIntroActive()) {
+                    renderRunIntroOverlay(session, viewportW, viewportH);
+                } else {
+                    renderPlayingHud(session, coopUi, viewportW, viewportH);
+                }
                 if (settings.showDebugOverlay) {
                     renderDebugOverlay(session, coopUi, viewportW, viewportH, fps, activeLightCount);
                 }

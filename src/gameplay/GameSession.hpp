@@ -21,6 +21,15 @@ inline constexpr float JUMPSCARE_DURATION_SEC = 1.4f;
 inline constexpr float DUAL_CONSOLE_SYNC_WINDOW_SEC = 2.5f;
 inline constexpr float DUAL_CONSOLE_SOLO_OVERRIDE_SEC = 6.0f;
 inline constexpr float LORE_OVERLAY_DURATION_SEC = 4.8f;
+inline constexpr float RUN_INTRO_DURATION_SEC = 5.2f;
+inline constexpr float RUN_INTRO_SKIP_UNLOCK_SEC = 0.65f;
+
+struct RunIntroData {
+    std::string header;
+    std::string line1;
+    std::string line2;
+    std::string line3;
+};
 
 inline constexpr float DECOY_BEEP_INTERVAL_SEC = 0.9f;
 inline constexpr float DECOY_ACTIVE_SEC = 6.0f;
@@ -200,6 +209,23 @@ public:
     const std::string& statusBanner() const noexcept { return statusBanner_; }
     float statusBannerTimer() const noexcept { return statusBannerTimer_; }
 
+    // Headless cryptic run-start VHS intro sequence
+    bool isIntroActive() const noexcept { return introTimer_ > 0.0f && state_ == GameState::Playing; }
+    float introElapsed() const noexcept {
+        return isIntroActive()
+                   ? clamp(RUN_INTRO_DURATION_SEC - introTimer_, 0.0f, RUN_INTRO_DURATION_SEC)
+                   : RUN_INTRO_DURATION_SEC;
+    }
+    float introProgress() const noexcept {
+        return clamp(introElapsed() / RUN_INTRO_DURATION_SEC, 0.0f, 1.0f);
+    }
+    float introDuration() const noexcept { return RUN_INTRO_DURATION_SEC; }
+    const RunIntroData& introData() const noexcept { return introData_; }
+    bool canSkipIntro() const noexcept {
+        return isIntroActive() && introElapsed() >= RUN_INTRO_SKIP_UNLOCK_SEC;
+    }
+    void skipIntro() noexcept;
+
     // Non-blocking cryptic VHS environmental lore overlay (never pauses or steals controls)
     const std::string& loreOverlayLine1() const noexcept { return loreOverlayLine1_; }
     const std::string& loreOverlayLine2() const noexcept { return loreOverlayLine2_; }
@@ -247,6 +273,9 @@ private:
     void updateJumpscare(float dt);
     void updateTitleShowcase(float dt);
     void resetLoreState(uint64_t seed);
+    void initRunIntro(uint64_t seed, bool isCoopRun);
+    void tickRunIntro(float dt);
+    void clearRunIntro() noexcept;
     void inspectLoreClue(int clueId);
     void updateLoreOverlay(float dt);
     void updateAmbientLoreAudio(float dt);
@@ -291,6 +320,11 @@ private:
     InteractTarget currentInteractTarget_{};
     std::string statusBanner_;
     float statusBannerTimer_ = 0.0f;
+
+    float introTimer_ = 0.0f;
+    RunIntroData introData_{};
+    std::string pendingIntroBanner_;
+    float pendingIntroBannerDuration_ = 0.0f;
 
     std::string loreOverlayLine1_;
     std::string loreOverlayLine2_;

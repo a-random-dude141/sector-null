@@ -407,6 +407,7 @@ void Application::startNewRun(uint64_t seed, Difficulty difficulty, ChallengeMod
     inCoopLobby_ = false;
     audio_.stopAllOneShots();
     session_.startNewRun(seed, difficulty, challengeMode);
+    audio_.play2D(SoundId::LoreTapeStatic, 0.34f, 0.96f);
     beginRecordedRun();
     ui_.setTitleSelection(difficulty, seed, challengeMode);
     renderer_.rebuildLevelGeometry(session_.map());
@@ -441,7 +442,10 @@ void Application::startCoopClientRun(uint64_t seed, Difficulty difficulty, Chall
              << ", modus=" << challengeModeName(challengeMode)
              << ", seed=" << seed);
     session_.startCoopRun(seed, difficulty, GameMode::CoopClient, assignedSlot, challengeMode);
-    if (!resumed) {
+    if (resumed) {
+        session_.skipIntro();
+    } else {
+        audio_.play2D(SoundId::LoreTapeStatic, 0.34f, 0.96f);
         beginRecordedRun(); // a resumed match is still the same run: never record it twice
     }
     renderer_.rebuildLevelGeometry(session_.map());
@@ -881,6 +885,21 @@ void Application::pollEvents() {
             if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 if (event.key.scancode == SDL_SCANCODE_ESCAPE) {
                     pauseFromInput();
+                } else if (session_.isIntroActive()) {
+                    const SDL_Scancode sc = event.key.scancode;
+                    const InputAction bound = settings_.bindings.actionForKey(static_cast<int>(sc));
+                    const bool isSkipKey = (sc == SDL_SCANCODE_SPACE) ||
+                                           (sc == SDL_SCANCODE_RETURN) ||
+                                           (sc == SDL_SCANCODE_KP_ENTER) ||
+                                           (bound == InputAction::Interact);
+                    if (isSkipKey) {
+                        if (session_.canSkipIntro()) {
+                            session_.skipIntro();
+                            audio_.play2D(SoundId::UiClick, 0.55f, 1.05f);
+                        }
+                    } else if (session_.introElapsed() >= 2.0f) {
+                        triggerAction(bound);
+                    }
                 } else {
                     triggerAction(settings_.bindings.actionForKey(static_cast<int>(event.key.scancode)));
                 }
@@ -906,24 +925,32 @@ PlayerInput Application::sampleStepInput(bool consumeTransient) {
         return input;
     }
 
-    const auto axis = [&](InputAction positive, InputAction negative) {
-        return (isActionHeld(positive) ? 1.0f : 0.0f) - (isActionHeld(negative) ? 1.0f : 0.0f);
-    };
-    const Stick stick = pad_.leftStick();
-    const Stick move = clampToUnit(axis(InputAction::Right, InputAction::Left) + stick.x,
-                                   axis(InputAction::Forward, InputAction::Back) - stick.y);
-    input.right = move.x;
-    input.forward = move.y;
-    input.sprint = isActionHeld(InputAction::Sprint);
-    input.crouch = isActionHeld(InputAction::Crouch);
-    if (session_.isCoop()) {
-        input.interactHeld = isActionHeld(InputAction::Interact);
+    const bool introWakeupHold = session_.isIntroActive() && (session_.introElapsed() < 2.0f);
+    if (!introWakeupHold) {
+        const auto axis = [&](InputAction positive, InputAction negative) {
+            return (isActionHeld(positive) ? 1.0f : 0.0f) - (isActionHeld(negative) ? 1.0f : 0.0f);
+        };
+        const Stick stick = pad_.leftStick();
+        const Stick move = clampToUnit(axis(InputAction::Right, InputAction::Left) + stick.x,
+                                       axis(InputAction::Forward, InputAction::Back) - stick.y);
+        input.right = move.x;
+        input.forward = move.y;
+        input.sprint = isActionHeld(InputAction::Sprint);
+        input.crouch = isActionHeld(InputAction::Crouch);
+        if (session_.isCoop()) {
+            input.interactHeld = isActionHeld(InputAction::Interact);
+            input.walkieTalkieHeld = isActionHeld(InputAction::Walkie);
+        }
+    } else if (session_.isCoop()) {
         input.walkieTalkieHeld = isActionHeld(InputAction::Walkie);
     }
 
     if (consumeTransient) {
-        input.mouseDeltaX = pendingMouseDx_;
-        input.mouseDeltaY = pendingMouseDy_;
+        const float lookScale = introWakeupHold
+            ? lerp(0.38f, 1.0f, smoothstep(0.0f, 2.0f, session_.introElapsed()))
+            : 1.0f;
+        input.mouseDeltaX = pendingMouseDx_ * lookScale;
+        input.mouseDeltaY = pendingMouseDy_ * lookScale;
         input.interactPressed = pendingInteract_;
         input.flashlightPressed = pendingFlashlight_;
         input.glowstickPressed = pendingGlowstick_;
@@ -1538,6 +1565,7 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
             startCoopClientRun(ev.param64, clampDifficulty(ev.subType), clampChallengeMode(ev.modeParam));
             if (resumed) {
                 restoreViewFromSnapshot_ = true;
+                session_.skipIntro();
                 session_.showStatusBanner("WIEDER VERBUNDEN", 3.5f);
                 if (wasPaused) {
                     session_.setState(GameState::Paused);
@@ -1878,10 +1906,39 @@ int Application::runSmokeTest(const ApplicationConfig& config) {
     }
     SDL_GL_SwapWindow(window_);
 
-    // 2. Real gameplay run (default Medium / Normal, seed 42), 15 simulated frames
+    // 2. Real gameplay run (default Medium / Normal, seed 42): capture VHS intro, then skip & run 15 gameplay frames
     startNewRun(smokeSeed, smokeDiff, smokeMode);
     if (session_.state() != GameState::Playing) {
         std::cerr << "[SmokeTest] Expected GameState::Playing after startNewRun.\n";
+        return 1;
+    }
+    if (!session_.isIntroActive()) {
+        std::cerr << "[SmokeTest] Expected run intro to be active immediately after startNewRun.\n";
+        return 1;
+    }
+
+    // Step ~2.9s so all 3 cryptic intro lines + letterbox + skip prompt are visible in intro.bmp
+    for (int f = 0; f < 174; ++f) {
+        session_.update(FIXED_DT, idleInput, settings_);
+        ui_.update(FIXED_DT, session_);
+    }
+    updateAudioBridge(FIXED_DT);
+    renderCurrentFrame(FIXED_DT);
+    if (!checkNoGlErrors("smoke-test intro frame")) {
+        return 1;
+    }
+    if (captureEnabled) {
+        const std::string introPath =
+            (std::filesystem::path(config.captureDir) / "intro.bmp").string();
+        if (!captureFramebufferBmp(introPath)) {
+            return 1;
+        }
+    }
+    SDL_GL_SwapWindow(window_);
+
+    session_.skipIntro();
+    if (session_.isIntroActive()) {
+        std::cerr << "[SmokeTest] Expected skipIntro() to clear active run intro.\n";
         return 1;
     }
 
@@ -2143,6 +2200,11 @@ int Application::runCoopSmokeTest(const ApplicationConfig& config) {
         cleanup();
         return 1;
     }
+    if (!session_.isIntroActive() || !partnerSession.isIntroActive()) {
+        std::cerr << "[CoopSmokeTest] Expected run intro to be active on both Co-op clients at match start.\n";
+        cleanup();
+        return 1;
+    }
 
     // Verify 35x35 Mega-Maze, spawn separation >= 45% map diagonal, Mimic UNIT-09, and Lore clues present
     const BunkerMap& map = session_.map();
@@ -2337,6 +2399,7 @@ int Application::runCoopSmokeTest(const ApplicationConfig& config) {
     }
 
     // Advance slightly so VHS lore fade-in reaches full readability in coop_gameplay.bmp
+    session_.skipIntro();
     for (int i = 0; i < 24; ++i) {
         session_.updateCoopClient(FIXED_DT, PlayerInput{}, settings_);
         ui_.update(FIXED_DT, session_);
@@ -2456,7 +2519,7 @@ int Application::runCoopSmokeTest(const ApplicationConfig& config) {
                session_.localPlayerIndex() == 0 && session_.seed() == server.session().seed();
     };
     server.session().setCoresCollected(2);
-    if (!loseLinkAndResume() || session_.coresCollected() != 2 ||
+    if (!loseLinkAndResume() || session_.coresCollected() != 2 || session_.isIntroActive() ||
         distXZ(session_.localPlayer().position(), server.session().player(0).position()) > 1.0f) {
         std::cerr << "[CoopSmokeTest] Reconnect into the running match failed.\n";
         cleanup();

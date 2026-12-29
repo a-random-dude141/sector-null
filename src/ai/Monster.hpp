@@ -104,6 +104,12 @@ struct Monster {
     float observedTime = 0.0f;
     float unobservedTime = 1.0f;
 
+    // Anti-camping & dispersion bookkeeping (unseen lockers & Co-op downed bodies)
+    float campTimer = 0.0f;
+    float disperseTimer = 0.0f;
+    glm::vec3 avoidPos{0.0f};
+    bool hasAvoidPos = false;
+
     glm::vec3 forwardDir() const noexcept {
         return glm::vec3(std::sin(yaw), 0.0f, std::cos(yaw));
     }

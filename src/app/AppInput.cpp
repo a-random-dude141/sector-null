@@ -118,6 +118,16 @@ void Application::handleGamepadEvent(const SDL_Event& event) {
     if (state == GameState::Playing) {
         if (pad.code == kPadStart) {
             pauseFromInput();
+        } else if (session_.isIntroActive()) {
+            const InputAction bound = settings_.bindings.actionForPad(pad.code);
+            if (pad.code == kPadSouth || bound == InputAction::Interact) {
+                if (session_.canSkipIntro()) {
+                    session_.skipIntro();
+                    audio_.play2D(SoundId::UiClick, 0.55f, 1.05f);
+                }
+            } else if (session_.introElapsed() >= 2.0f) {
+                triggerAction(bound);
+            }
         } else {
             triggerAction(settings_.bindings.actionForPad(pad.code));
         }

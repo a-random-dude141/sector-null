@@ -11,6 +11,80 @@
 namespace horror {
 namespace {
 
+struct RunIntroTemplate {
+    const char* line1;
+    const char* line2;
+    const char* line3;
+};
+
+constexpr std::array<RunIntroTemplate, 6> kSpRunIntros = {{
+    {
+        "BAND ÜBERSPIELT // SEKTOR 0 GELÖSCHT",
+        "DER AUFZUG NACH OBEN IST SEIT 1996 ZU.",
+        "HOL DIE KERNE. DIESMAL BLEIB IM LICHT."
+    },
+    {
+        "AUSWEIS: OPERATIVE-01 // DATUM: HEUTE",
+        "WARUM TRÄGT DEIN SPIND SCHON DIE 04?",
+        "UNIT-01 ZEICHNET AUF. VERSTECK DICH."
+    },
+    {
+        "OPTIK-SPERRE AKTIV // STROM: NOTBETRIEB",
+        "SUBJECT-04 SIEHT NICHT. ES HÖRT ALLES.",
+        "ZÄHL DIE SCHRITTE. ATME IM SPIND NICHT."
+    },
+    {
+        "PROTOKOLL: 01 WÄCHTER. 04 BLIND. 13 ...",
+        "WO SIND 02 BIS 08? ARCHIV UNVOLLSTÄNDIG.",
+        "WENN ETWAS IM FLUR STEHT: SIEH NICHT WEG."
+    },
+    {
+        "WIEDERHERSTELLUNG // SEKTOR-NEUSTART",
+        "AM BODEN LIEGEN FREMDE KNICKLICHTER.",
+        "DIE SCHLEUSE ÖFFNET ERST MIT ALLEN KERNEN."
+    },
+    {
+        "BIOMETRIE: STIMME OK // PULS UNKLAR",
+        "EINHEITEN VERBLEIBEN NACH NEUSTART.",
+        "FIND DIE KERNE. TRAU KEINEM GERÄUSCH."
+    }
+}};
+
+constexpr std::array<RunIntroTemplate, 5> kCoopRunIntros = {{
+    {
+        "LOG-EINTRAG: 2 REIN // 3 RAUS [UNKLAR]",
+        "IHR SEID GETRENNT. HALTET FUNK-KONTAKT.",
+        "DOCH NICHT JEDE STIMME IM FUNK IST ECHT."
+    },
+    {
+        "TESTLAUF UNIT-09 // ZWEI SIGNALE AKTIV",
+        "ES TRÄGT EUREN ANZUG. ES KENNT EURE FARBE.",
+        "PRÜF DAS LICHT. PRÜF DAS FLIMMERN."
+    },
+    {
+        "FUNK-WARNUNG // ECHO IN SEKTOR B",
+        "DER LETZTE PING KAM NACH PULSVERLUST.",
+        "FINDET EUCH. DIE SCHLEUSE BRAUCHT BEIDE."
+    },
+    {
+        "DOPPEL-KONSOLE GESPERRT // AUSWEIS: HEUTE",
+        "WER HAT DIE KNICKLICHTER VOR EUCH GEWORFEN?",
+        "SAMMELT ALLE KERNE. LASST NIEMANDEN ZURÜCK."
+    },
+    {
+        "STIMMEN-ABGLEICH: 2 AGENTEN // 3 ECHOS",
+        "WIR STANDEN AN DER KONSOLE. SEIN LICHT AUS.",
+        "REDE LEISE. SUBJECT-04 UND UNIT-09 HÖREN."
+    }
+}};
+
+uint64_t mixIntroSeed(uint64_t seed, bool isCoopRun) noexcept {
+    uint64_t h = seed ^ (isCoopRun ? 0x9E3779B97F4A7C15ULL : 0x517CC1B727220A95ULL);
+    h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    h = (h ^ (h >> 27)) * 0x94D049BB133111EBULL;
+    return h ^ (h >> 31);
+}
+
 std::string buildDeathCauseText(MonsterType type, bool rippedFromLocker) {
     switch (type) {
         case MonsterType::Sentinel:
@@ -84,10 +158,13 @@ void GameSession::startNewRun(uint64_t seed, Difficulty diff, ChallengeMode chal
     resetLoreState(seed_);
     resetGadgetState();
     randomEvents_.reset(seed_, challengeMode_);
+    initRunIntro(seed_, false);
 
-    showStatusBanner(
-        "MISSION: SAMMLE " + std::to_string(coresRequired_) + " ENERGIEKERNE UND ERREICHE DEN AUSGANG",
-        5.5f);
+    statusBanner_.clear();
+    statusBannerTimer_ = 0.0f;
+    pendingIntroBanner_ =
+        "MISSION: SAMMLE " + std::to_string(coresRequired_) + " ENERGIEKERNE UND ERREICHE DEN AUSGANG";
+    pendingIntroBannerDuration_ = 5.5f;
 }
 
 void GameSession::startCoopRun(uint64_t seed,
@@ -150,11 +227,14 @@ void GameSession::startCoopRun(uint64_t seed,
     resetLoreState(seed_);
     resetGadgetState();
     randomEvents_.reset(seed_, challengeMode_);
+    initRunIntro(seed_, true);
 
-    showStatusBanner(
+    statusBanner_.clear();
+    statusBannerTimer_ = 0.0f;
+    pendingIntroBanner_ =
         "CO-OP: FINDET EUCH – SAMMELT " + std::to_string(coresRequired_) +
-            " ENERGIEKERNE & ÖFFNET BEIDE AUSGANGS-KONSOLEN!",
-        6.0f);
+        " ENERGIEKERNE & ÖFFNET BEIDE AUSGANGS-KONSOLEN!";
+    pendingIntroBannerDuration_ = 6.0f;
 }
 
 void GameSession::startTitleShowcase(uint64_t seed, ChallengeMode challengeMode) {
@@ -199,6 +279,7 @@ void GameSession::startTitleShowcase(uint64_t seed, ChallengeMode challengeMode)
     resetLoreState(seed_);
     resetGadgetState();
     randomEvents_.clear();
+    clearRunIntro();
 
     // Pick a dramatic long corridor vantage point for the live 3D title background
     static constexpr glm::vec3 kDirs[4] = {
@@ -331,12 +412,73 @@ void GameSession::setState(GameState newState) {
     state_ = newState;
     if (state_ == GameState::Paused) {
         interactPrompt_.clear();
+    } else if (state_ != GameState::Playing) {
+        clearRunIntro();
     }
 }
 
 void GameSession::showStatusBanner(const std::string& message, float durationSec) {
     statusBanner_ = message;
     statusBannerTimer_ = std::max(0.0f, durationSec);
+    pendingIntroBanner_.clear();
+    pendingIntroBannerDuration_ = 0.0f;
+}
+
+void GameSession::skipIntro() noexcept {
+    introTimer_ = 0.0f;
+    if (!pendingIntroBanner_.empty()) {
+        if (statusBanner_.empty()) {
+            statusBanner_ = std::move(pendingIntroBanner_);
+            statusBannerTimer_ = pendingIntroBannerDuration_;
+        }
+        pendingIntroBanner_.clear();
+        pendingIntroBannerDuration_ = 0.0f;
+    }
+}
+
+void GameSession::initRunIntro(uint64_t seed, bool isCoopRun) {
+    const uint64_t h = mixIntroSeed(seed, isCoopRun);
+    const int tapeNum = 11 + static_cast<int>((h >> 16) % 88ULL);
+    const std::string tapeStr = std::to_string(tapeNum);
+
+    if (isCoopRun) {
+        const std::size_t idx = static_cast<std::size_t>(h % kCoopRunIntros.size());
+        const RunIntroTemplate& tpl = kCoopRunIntros[idx];
+        introData_.header = "CAM-04 // BAND #" + tapeStr + " // CO-OP BKR-NULL";
+        introData_.line1 = tpl.line1;
+        introData_.line2 = tpl.line2;
+        introData_.line3 = tpl.line3;
+    } else {
+        const std::size_t idx = static_cast<std::size_t>(h % kSpRunIntros.size());
+        const RunIntroTemplate& tpl = kSpRunIntros[idx];
+        introData_.header = "CAM-04 // BAND #" + tapeStr + " // BKR-NULL";
+        introData_.line1 = tpl.line1;
+        introData_.line2 = tpl.line2;
+        introData_.line3 = tpl.line3;
+    }
+
+    introTimer_ = RUN_INTRO_DURATION_SEC;
+}
+
+void GameSession::tickRunIntro(float dt) {
+    if (introTimer_ <= 0.0f) {
+        return;
+    }
+    introTimer_ = std::max(0.0f, introTimer_ - dt);
+    if (introTimer_ <= 0.0f && !pendingIntroBanner_.empty()) {
+        if (statusBanner_.empty()) {
+            statusBanner_ = std::move(pendingIntroBanner_);
+            statusBannerTimer_ = pendingIntroBannerDuration_;
+        }
+        pendingIntroBanner_.clear();
+        pendingIntroBannerDuration_ = 0.0f;
+    }
+}
+
+void GameSession::clearRunIntro() noexcept {
+    introTimer_ = 0.0f;
+    pendingIntroBanner_.clear();
+    pendingIntroBannerDuration_ = 0.0f;
 }
 
 std::vector<SoundEvent> GameSession::consumeSoundEvents() {
@@ -477,6 +619,7 @@ void GameSession::updateTitleShowcase(float dt) {
 
 void GameSession::triggerJumpscare(const MonsterUpdateResult& catchInfo) {
     state_ = GameState::Jumpscare;
+    clearRunIntro();
     jumpscareTimer_ = 0.0f;
     jumpscareMonsterId_ = catchInfo.catchingMonsterId;
     jumpscareMonsterType_ = catchInfo.catchingMonsterType;
@@ -788,6 +931,7 @@ void GameSession::handleInteraction(const std::vector<bool>& closedDoorMask) {
         case InteractType::ExitGate: {
             if (interactables_.exitGate().unlocked) {
                 state_ = GameState::Escaped;
+                clearRunIntro();
                 interactPrompt_.clear();
                 soundEvents_.push_back(makeSound2D(SoundId::CorePickup, 0.90f, 1.25f));
                 showStatusBanner("LUFTSCHLEUSE PASSIERT – FLUCHT GELUNGEN!", 5.0f);
@@ -834,6 +978,7 @@ void GameSession::update(float dt, const PlayerInput& input, const GameSettings&
     }
 
     elapsedTime_ += clampedDt;
+    tickRunIntro(clampedDt);
     if (statusBannerTimer_ > 0.0f) {
         statusBannerTimer_ = std::max(0.0f, statusBannerTimer_ - clampedDt);
         if (statusBannerTimer_ <= 0.0f) {
@@ -865,6 +1010,7 @@ void GameSession::update(float dt, const PlayerInput& input, const GameSettings&
     if (interactables_.exitGate().unlocked && !p.inLocker()) {
         if (distXZ(p.position(), interactables_.exitGate().worldPos) < 1.25f) {
             state_ = GameState::Escaped;
+            clearRunIntro();
             interactPrompt_.clear();
             soundEvents_.push_back(makeSound2D(SoundId::CorePickup, 0.90f, 1.25f));
             showStatusBanner("LUFTSCHLEUSE PASSIERT – FLUCHT GELUNGEN!", 5.0f);
@@ -1127,6 +1273,7 @@ void GameSession::handleCoopInteraction(int playerIdx, const std::vector<bool>& 
                      distXZ(partner.position(), interactables_.exitGate().worldPos) <= 4.5f);
                 if (!partnerBlockingDowned && partnerReady) {
                     state_ = GameState::Escaped;
+                    clearRunIntro();
                     interactPrompt_.clear();
                     soundEvents_.push_back(makeSound2D(SoundId::CorePickup, 0.90f, 1.25f));
                     showStatusBanner("LUFTSCHLEUSE PASSIERT – CO-OP FLUCHT GELUNGEN!", 5.0f);
@@ -1626,6 +1773,7 @@ void GameSession::updateCoopHost(float dt,
     }
 
     elapsedTime_ += clampedDt;
+    tickRunIntro(clampedDt);
     if (statusBannerTimer_ > 0.0f) {
         statusBannerTimer_ = std::max(0.0f, statusBannerTimer_ - clampedDt);
         if (statusBannerTimer_ <= 0.0f) {
@@ -1693,6 +1841,7 @@ void GameSession::updateCoopHost(float dt,
 
         if (allLivingAtExit) {
             state_ = GameState::Escaped;
+            clearRunIntro();
             interactPrompt_.clear();
             soundEvents_.push_back(makeSound2D(SoundId::CorePickup, 0.90f, 1.25f));
             showStatusBanner("LUFTSCHLEUSE PASSIERT – CO-OP FLUCHT GELUNGEN!", 5.0f);
@@ -1822,6 +1971,7 @@ void GameSession::updateCoopHost(float dt,
             triggerJumpscare(localCatchSummary);
         } else {
             state_ = GameState::Dead;
+            clearRunIntro();
             interactPrompt_.clear();
             coopEvents_.push_back(CoopEventNotice{
                 static_cast<uint8_t>(CoopEventType::GameEnded),
@@ -1888,6 +2038,7 @@ void GameSession::updateCoopClient(float dt,
     }
 
     elapsedTime_ += clampedDt;
+    tickRunIntro(clampedDt);
     lastRadioPingAge_ = std::min(999.0f, lastRadioPingAge_ + clampedDt);
     if (statusBannerTimer_ > 0.0f) {
         statusBannerTimer_ = std::max(0.0f, statusBannerTimer_ - clampedDt);
