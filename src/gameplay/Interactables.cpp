@@ -551,7 +551,7 @@ InteractTarget WorldInteractables::findBestInteractTargetCoop(const glm::vec3& p
             InteractType::Locker,
             activeLockerId,
             0.0f,
-            "[E] SPIND VERLASSEN"
+            "[E] EXIT LOCKER"
         };
     }
 
@@ -610,7 +610,7 @@ InteractTarget WorldInteractables::findBestInteractTargetCoop(const glm::vec3& p
     if (partnerDowned) {
         const glm::vec3 reviveTarget(partnerPos.x, 0.55f, partnerPos.z);
         consider(InteractType::RevivePartner, 0, reviveTarget, 0.70f, 0.30f, false,
-                 "[E HALTEN] PARTNER WIEDERBELEBEN (" +
+                 "HOLD [E] REVIVE PARTNER (" +
                      formatDurationSeconds(balance_.reviveDuration) + ")");
     }
 
@@ -625,19 +625,19 @@ InteractTarget WorldInteractables::findBestInteractTargetCoop(const glm::vec3& p
         std::string prompt;
         switch (pickup.type) {
             case ItemType::EnergyCore:
-                prompt = "[E] ENERGIEKERN NEHMEN";
+                prompt = "[E] TAKE ENERGY CORE";
                 break;
             case ItemType::Battery:
-                prompt = "[E] BATTERIE NEHMEN (+" + std::to_string(batteryPct) + "%)";
+                prompt = "[E] TAKE BATTERY (+" + std::to_string(batteryPct) + "%)";
                 break;
             case ItemType::GlowstickPack:
-                prompt = "[E] KNICKLICHT-PACK NEHMEN (+3)";
+                prompt = "[E] TAKE GLOWSTICK PACK (+3)";
                 break;
             case ItemType::NoiseDecoy:
-                prompt = "[E] GERÄUSCHKÖDER NEHMEN";
+                prompt = "[E] TAKE NOISE DECOY";
                 break;
             case ItemType::Flashbang:
-                prompt = "[E] BLENDGRANATE NEHMEN";
+                prompt = "[E] TAKE FLASHBANG";
                 break;
         }
         consider(InteractType::Pickup, pickup.id, pos, 0.35f, 0.48f, false, prompt);
@@ -648,12 +648,12 @@ InteractTarget WorldInteractables::findBestInteractTargetCoop(const glm::vec3& p
         const glm::vec3 pos(door.worldPos.x, 1.35f, door.worldPos.z);
         std::string prompt;
         if (door.isVaultDoor && !door.vaultUnlocked) {
-            prompt = "TRESOR GESPERRT (DOPPEL-KONSOLE)";
+            prompt = "VAULT LOCKED (DUAL CONSOLE)";
         } else if (door.jamTimer > 0.0f && door.state == DoorState::Closed) {
-            prompt = "TÜR BLOCKIERT – KURZ WARTEN";
+            prompt = "DOOR JAMMED – WAIT A MOMENT";
         } else {
             const bool isOpeningOrOpen = (door.state == DoorState::Open || door.state == DoorState::Opening);
-            prompt = isOpeningOrOpen ? "[E] TÜR SCHLIESSEN" : "[E] TÜR ÖFFNEN";
+            prompt = isOpeningOrOpen ? "[E] CLOSE DOOR" : "[E] OPEN DOOR";
         }
         consider(InteractType::Door, door.id, pos, 0.10f, 0.55f, true, prompt);
     }
@@ -669,7 +669,7 @@ InteractTarget WorldInteractables::findBestInteractTargetCoop(const glm::vec3& p
             continue;
         }
         const glm::vec3 pos(locker.worldPos.x, 1.25f, locker.worldPos.z);
-        consider(InteractType::Locker, locker.id, pos, 0.15f, 0.55f, false, "[E] IN SPIND VERSTECKEN");
+        consider(InteractType::Locker, locker.id, pos, 0.15f, 0.55f, false, "[E] HIDE IN LOCKER");
     }
 
     // 4. Co-op Dual Consoles (Exit Airlock & Supply Vaults)
@@ -680,22 +680,22 @@ InteractTarget WorldInteractables::findBestInteractTargetCoop(const glm::vec3& p
         const bool exitNeedsCores = dc.isExit && (exitGate_.coresCollected < exitGate_.coresRequired);
         auto buildConsolePrompt = [&](const char* sideLabel, bool sideActive) -> std::string {
             if (exitNeedsCores) {
-                return "AUSGANG-KONSOLE (" +
+                return "EXIT CONSOLE (" +
                        std::to_string(exitGate_.coresCollected) + "/" +
-                       std::to_string(exitGate_.coresRequired) + " KERNE)";
+                       std::to_string(exitGate_.coresRequired) + " CORES)";
             }
             if (soloOverrideEligible) {
                 const std::string durStr = formatDurationSeconds(balance_.soloOverrideDuration);
                 return dc.isExit
-                           ? ("[E HALTEN] AUSGANG NOTFALL-OVERRIDE (" + durStr + ")")
-                           : ("[E HALTEN] TRESOR NOTFALL-OVERRIDE (" + durStr + ")");
+                           ? ("HOLD [E] EXIT EMERGENCY OVERRIDE (" + durStr + ")")
+                           : ("HOLD [E] VAULT EMERGENCY OVERRIDE (" + durStr + ")");
             }
             if (sideActive) {
-                return std::string("KONSOLE ") + sideLabel + " AKTIV – WARTE AUF PARTNER";
+                return std::string("CONSOLE ") + sideLabel + " ACTIVE – WAITING FOR PARTNER";
             }
             return dc.isExit
-                       ? (std::string("[E] AUSGANG-KONSOLE ") + sideLabel + " AKTIVIEREN")
-                       : (std::string("[E] TRESOR-KONSOLE ") + sideLabel + " AKTIVIEREN");
+                       ? (std::string("[E] ACTIVATE EXIT CONSOLE ") + sideLabel)
+                       : (std::string("[E] ACTIVATE VAULT CONSOLE ") + sideLabel);
         };
 
         const glm::vec3 pA(dc.posA.x, 1.15f, dc.posA.z);
@@ -711,13 +711,13 @@ InteractTarget WorldInteractables::findBestInteractTargetCoop(const glm::vec3& p
         const glm::vec3 pos(exitGate_.worldPos.x, 1.40f, exitGate_.worldPos.z);
         std::string prompt;
         if (exitGate_.unlocked) {
-            prompt = "[E] AUSGANG BETRETEN (FLUCHT)";
+            prompt = "[E] ENTER EXIT (ESCAPE)";
         } else if (map.isCoop && exitGate_.coresCollected >= exitGate_.coresRequired) {
-            prompt = "AUSGANG GESPERRT (BEIDE KONSOLEN AKTIVIEREN)";
+            prompt = "EXIT LOCKED (ACTIVATE BOTH CONSOLES)";
         } else {
-            prompt = "AUSGANG GESPERRT (" +
+            prompt = "EXIT LOCKED (" +
                      std::to_string(exitGate_.coresCollected) + "/" +
-                     std::to_string(exitGate_.coresRequired) + " KERNE)";
+                     std::to_string(exitGate_.coresRequired) + " CORES)";
         }
         consider(InteractType::ExitGate, 0, pos, 0.20f, 0.52f, false, prompt);
     }

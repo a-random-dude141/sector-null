@@ -28,7 +28,7 @@ void Application::loadPersistentData(const ApplicationConfig& config) {
             ? defaultConfigDirectory()
             : std::filesystem::path(config.configDir);
         if (dir.empty()) {
-            LOG_WARN("CONFIG", "HOME nicht gesetzt – Einstellungen werden nicht gespeichert.");
+            LOG_WARN("CONFIG", "HOME not set - settings will not be saved.");
         } else {
             persist_ = true;
             settingsPath_ = dir / "settings.cfg";
@@ -52,7 +52,7 @@ void Application::savePersistentDataIfChanged() {
     }
     if (!writeFileAtomic(settingsPath_, text) && !saveWarned_) {
         saveWarned_ = true;
-        LOG_WARN("CONFIG", "Einstellungen nicht speicherbar: " << settingsPath_.string());
+        LOG_WARN("CONFIG", "Failed to save settings: " << settingsPath_.string());
     }
     savedSettingsText_ = std::move(text); // retried on the next change
 }
@@ -75,7 +75,7 @@ void Application::observeRunOutcome() {
     if (persist_) {
         recordsSaveFailed_ = !records_.save(recordsPath_);
         if (recordsSaveFailed_) {
-            LOG_WARN("CONFIG", "Statistik nicht speicherbar: " << recordsPath_.string());
+            LOG_WARN("CONFIG", "Failed to save run statistics: " << recordsPath_.string());
         }
     }
 }

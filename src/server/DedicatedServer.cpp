@@ -77,7 +77,7 @@ bool DedicatedServer::init(const ServerConfig& config) {
                         lobbySeed_,
                         config_.serverName,
                         static_cast<uint8_t>(challengeMode_))) {
-        LOG_ERROR("SERVER", "UDP-Port " << config_.port << " konnte nicht gebunden werden.");
+        LOG_ERROR("SERVER", "Failed to bind UDP port " << config_.port << ".");
         return false;
     }
 
@@ -91,7 +91,7 @@ bool DedicatedServer::init(const ServerConfig& config) {
                                              static_cast<uint8_t>(DedicatedNetHost::MAX_SLOTS),
                                              false,
                                              static_cast<uint8_t>(challengeMode_))) {
-            LOG_WARN("SERVER", "LAN-Broadcast nicht verfügbar; Direkt-IP-Verbindung bleibt aktiv.");
+            LOG_WARN("SERVER", "LAN broadcast unavailable; direct IP connection remains active.");
         }
     }
 
@@ -99,8 +99,8 @@ bool DedicatedServer::init(const ServerConfig& config) {
 
     LOG_INFO("SERVER", "SECTOR NULL Dedicated Server online | Name=" << config_.serverName
              << " | Listen=" << netHost_.localLanIp() << ":" << netHost_.localPort() << " (UDP)"
-             << " | Karte=" << difficultyName(difficulty_)
-             << " | Modus=" << challengeModeName(challengeMode_)
+             << " | Map=" << difficultyName(difficulty_)
+             << " | Mode=" << challengeModeName(challengeMode_)
              << " | Seed=" << (autoRandomSeed_ ? ("AUTO (" + std::to_string(lobbySeed_) + ")")
                                                : std::to_string(lobbySeed_))
              << " | LAN=" << (lanDiscovery_.isBroadcasting()
@@ -119,7 +119,7 @@ void DedicatedServer::shutdown() {
     netHost_.stop(/*sendDisconnectNotice=*/true);
     state_ = ServerState::Lobby;
     initialized_ = false;
-    LOG_INFO("SERVER", "Sauber heruntergefahren.");
+    LOG_INFO("SERVER", "Shut down cleanly.");
 }
 
 void DedicatedServer::step(float dt) {
@@ -199,7 +199,7 @@ void DedicatedServer::stepLobby(float dt) {
 
     for (int slot : netHost_.consumeConnects()) {
         const DedicatedClientSlotInfo info = netHost_.slotInfo(slot);
-        LOG_INFO("SERVER", "Slot " << slot << " verbunden: " << info.callsign
+        LOG_INFO("SERVER", "Slot " << slot << " connected: " << info.callsign
                  << " (" << info.endpoint.toString() << ") ["
                  << netHost_.connectedCount() << "/2]");
         lobbyDirty = true;
@@ -207,7 +207,7 @@ void DedicatedServer::stepLobby(float dt) {
 
     for (int slot : netHost_.consumeDisconnects()) {
         slotInputs_[static_cast<size_t>(slot)].reset();
-        LOG_INFO("SERVER", "Slot " << slot << " getrennt [" << netHost_.connectedCount() << "/2]");
+        LOG_INFO("SERVER", "Slot " << slot << " disconnected [" << netHost_.connectedCount() << "/2]");
         lobbyDirty = true;
     }
 
@@ -238,9 +238,9 @@ void DedicatedServer::stepLobby(float dt) {
                                               false,
                                               "",
                                               static_cast<uint8_t>(challengeMode_));
-                    LOG_INFO("SERVER", "Lobby-Config von Slot " << slot
-                             << ": karte=" << difficultyName(difficulty_)
-                             << ", modus=" << challengeModeName(challengeMode_)
+                    LOG_INFO("SERVER", "Lobby config from slot " << slot
+                             << ": map=" << difficultyName(difficulty_)
+                             << ", mode=" << challengeModeName(challengeMode_)
                              << ", seed=" << lobbySeed_
                              << ", autoRandom=" << (autoRandomSeed_ ? "yes" : "no"));
                     lobbyDirty = true;
@@ -323,9 +323,9 @@ void DedicatedServer::startMatch() {
     const NetWorldSnapshot initSnap = packWorldSnapshot(session_, ++netSnapshotTick_);
     netHost_.sendWorldSnapshotToAll(initSnap);
 
-    LOG_INFO("SERVER", "Match gestartet: karte=" << difficultyName(difficulty_)
+    LOG_INFO("SERVER", "Match started: map=" << difficultyName(difficulty_)
              << " (" << session_.map().width << "x" << session_.map().height << ")"
-             << ", modus=" << challengeModeName(challengeMode_)
+             << ", mode=" << challengeModeName(challengeMode_)
              << ", seed=" << runSeed
              << ", cores=" << session_.coresRequired());
 }
@@ -359,7 +359,7 @@ void DedicatedServer::returnToLobby(bool notifyClients) {
     }
 
     lobbyBroadcastAccum_ = 0.0f;
-    LOG_INFO("SERVER", "Zurück in Lobby (connected=" << netHost_.connectedCount()
+    LOG_INFO("SERVER", "Returned to lobby (connected=" << netHost_.connectedCount()
              << "/2, nextSeed=" << lobbySeed_ << ").");
 }
 
@@ -374,14 +374,14 @@ void DedicatedServer::stepInMatch(float dt) {
     const std::vector<int> disconnects = netHost_.consumeDisconnects();
     for (int slot : disconnects) {
         slotInputs_[static_cast<size_t>(slot)].reset();
-        LOG_WARN("SERVER", "Slot " << slot << " im Match getrennt [" << netHost_.connectedCount() << "/2]");
+        LOG_WARN("SERVER", "Slot " << slot << " disconnected during match [" << netHost_.connectedCount() << "/2]");
     }
 
     // A resumed player only needs the running match again; session and partner stay untouched.
     const std::vector<int> reconnects = netHost_.consumeReconnects();
     for (int slot : reconnects) {
         slotInputs_[static_cast<size_t>(slot)].reset();
-        LOG_INFO("SERVER", "Slot " << slot << " wieder verbunden [" << netHost_.connectedCount() << "/2]");
+        LOG_INFO("SERVER", "Slot " << slot << " reconnected [" << netHost_.connectedCount() << "/2]");
 
         NetReliableEvent startEv{};
         startEv.type = NetReliableEventType::StartRun;

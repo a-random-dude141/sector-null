@@ -99,16 +99,16 @@ bool Application::init(const ApplicationConfig& config) {
     Logger::setBreadcrumb("Application::init");
     shutdown();
 
-    LOG_INFO("APP", "Initialisiere SDL3 Video...");
+    LOG_INFO("APP", "Initializing SDL3 video...");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
-        LOG_ERROR("APP", "SDL_Init(SDL_INIT_VIDEO) fehlgeschlagen: " << SDL_GetError());
+        LOG_ERROR("APP", "SDL_Init(SDL_INIT_VIDEO) failed: " << SDL_GetError());
         return false;
     }
     const char* videoDrv = SDL_GetCurrentVideoDriver();
-    LOG_INFO("SDL", "Video-Treiber aktiv: " << (videoDrv != nullptr ? videoDrv : "(unbekannt)"));
+    LOG_INFO("SDL", "Video driver active: " << (videoDrv != nullptr ? videoDrv : "(unknown)"));
 
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
-        LOG_WARN("INPUT", "Gamepad-Unterstützung nicht verfügbar: " << SDL_GetError());
+        LOG_WARN("INPUT", "Gamepad support unavailable: " << SDL_GetError());
     }
     loadPersistentData(config);
 
@@ -123,22 +123,22 @@ bool Application::init(const ApplicationConfig& config) {
     windowH_ = std::max(240, config.windowHeight);
 
     const SDL_WindowFlags winFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
-    window_ = SDL_CreateWindow("SECTOR NULL // KI-FORSCHUNGSANLAGE", windowW_, windowH_, winFlags);
+    window_ = SDL_CreateWindow("SECTOR NULL // AI RESEARCH FACILITY", windowW_, windowH_, winFlags);
     if (window_ == nullptr) {
-        LOG_ERROR("APP", "SDL_CreateWindow fehlgeschlagen: " << SDL_GetError());
+        LOG_ERROR("APP", "SDL_CreateWindow failed: " << SDL_GetError());
         shutdown();
         return false;
     }
 
     glContext_ = SDL_GL_CreateContext(window_);
     if (glContext_ == nullptr) {
-        LOG_ERROR("APP", "SDL_GL_CreateContext fehlgeschlagen: " << SDL_GetError());
+        LOG_ERROR("APP", "SDL_GL_CreateContext failed: " << SDL_GetError());
         shutdown();
         return false;
     }
 
     if (!SDL_GL_MakeCurrent(window_, glContext_)) {
-        LOG_ERROR("APP", "SDL_GL_MakeCurrent fehlgeschlagen: " << SDL_GetError());
+        LOG_ERROR("APP", "SDL_GL_MakeCurrent failed: " << SDL_GetError());
         shutdown();
         return false;
     }
@@ -158,37 +158,37 @@ bool Application::init(const ApplicationConfig& config) {
 
     // VSync is preferred for normal play; non-fatal if unavailable (e.g. offscreen/software drivers).
     if (!SDL_GL_SetSwapInterval(1)) {
-        LOG_DEBUG("GL", "VSync nicht verfügbar (" << SDL_GetError() << "), nutze SwapInterval=0.");
+        LOG_DEBUG("GL", "VSync unavailable (" << SDL_GetError() << "), using SwapInterval=0.");
         SDL_GL_SetSwapInterval(0);
     }
 
     refreshWindowSizes();
     cursorX_ = 0.5f * static_cast<float>(pixelW_);
     cursorY_ = 0.5f * static_cast<float>(pixelH_);
-    LOG_INFO("APP", "Fenster=" << windowW_ << "x" << windowH_ << ", Pixel=" << pixelW_ << "x" << pixelH_);
+    LOG_INFO("APP", "Window=" << windowW_ << "x" << windowH_ << ", Pixels=" << pixelW_ << "x" << pixelH_);
 
     Logger::setBreadcrumb("Application::init -> Renderer::init");
     std::string renderErr;
     if (!renderer_.init(pixelW_, pixelH_, &renderErr)) {
-        LOG_ERROR("RENDER", "Renderer::init fehlgeschlagen: " << renderErr);
+        LOG_ERROR("RENDER", "Renderer::init failed: " << renderErr);
         shutdown();
         return false;
     }
-    LOG_INFO("RENDER", "Renderer bereit (Low-Res FBO " << renderer_.lowResWidth()
+    LOG_INFO("RENDER", "Renderer ready (Low-Res FBO " << renderer_.lowResWidth()
              << "x" << renderer_.lowResHeight() << ").");
 
     Logger::setBreadcrumb("Application::init -> UiOverlay::init");
     if (!ui_.init()) {
-        LOG_ERROR("UI", "UiOverlay::init fehlgeschlagen.");
+        LOG_ERROR("UI", "UiOverlay::init failed.");
         shutdown();
         return false;
     }
 
     Logger::setBreadcrumb("Application::init -> AudioEngine::init");
     if (!audio_.init("assets/audio")) {
-        LOG_WARN("AUDIO", "AudioEngine im Silent-Fallback-Modus gestartet (kein OpenAL-Ausgabegerät).");
+        LOG_WARN("AUDIO", "AudioEngine started in silent fallback mode (no OpenAL output device).");
     } else {
-        LOG_INFO("AUDIO", "AudioEngine aktiv (EFX-Bunkerhall=" << (audio_.isReverbAvailable() ? "AN" : "AUS") << ").");
+        LOG_INFO("AUDIO", "AudioEngine active (EFX bunker reverb=" << (audio_.isReverbAvailable() ? "ON" : "OFF") << ").");
     }
     audio_.setMasterVolume(settings_.masterVolume);
     initAudioLoops();
@@ -197,8 +197,8 @@ bool Application::init(const ApplicationConfig& config) {
     voiceChat_.init(audio_.reverbAuxSlot());
     voiceChat_.setVoiceVolume(settings_.voiceVolume);
     voiceChat_.setMicMuted(settings_.micMuted);
-    LOG_INFO("VOICE", "VoiceChat bereit (Mic=" << (voiceChat_.isMicAvailable() ? "OK" : "N/V")
-             << ", Playback=" << (voiceChat_.isPlaybackAvailable() ? "OK" : "N/V")
+    LOG_INFO("VOICE", "VoiceChat ready (Mic=" << (voiceChat_.isMicAvailable() ? "OK" : "N/A")
+             << ", Playback=" << (voiceChat_.isPlaybackAvailable() ? "OK" : "N/A")
              << ", VoiceVol=" << static_cast<int>(std::round(settings_.voiceVolume * 100.0f)) << "%).");
 
     coopDifficulty_ = config.initialDifficulty;
@@ -221,7 +221,7 @@ bool Application::init(const ApplicationConfig& config) {
 
     initialized_ = true;
     running_ = true;
-    LOG_INFO("APP", "Initialisierung komplett – bereit.");
+    LOG_INFO("APP", "Initialization complete - ready.");
     return true;
 }
 
@@ -401,8 +401,8 @@ void Application::updateAudioBridge(float dt) {
 void Application::startNewRun(uint64_t seed, Difficulty difficulty, ChallengeMode challengeMode) {
     Logger::setBreadcrumb("Application::startNewRun");
     observeRunOutcome();
-    LOG_INFO("GAME", "Starte Einzelspieler-Run: karte=" << difficultyName(difficulty)
-             << ", modus=" << challengeModeName(challengeMode) << ", seed=" << seed);
+    LOG_INFO("GAME", "Starting singleplayer run: map=" << difficultyName(difficulty)
+             << ", mode=" << challengeModeName(challengeMode) << ", seed=" << seed);
     stopCoopNetworking(true);
     inCoopLobby_ = false;
     audio_.stopAllOneShots();
@@ -411,10 +411,10 @@ void Application::startNewRun(uint64_t seed, Difficulty difficulty, ChallengeMod
     beginRecordedRun();
     ui_.setTitleSelection(difficulty, seed, challengeMode);
     renderer_.rebuildLevelGeometry(session_.map());
-    LOG_INFO("GAME", "Bunker gebaut: " << session_.map().width << "x" << session_.map().height
-             << ", Kerne=" << session_.coresRequired()
-             << ", Modus=" << challengeModeName(challengeMode)
-             << ", LoreClues=" << session_.map().loreClues.size());
+    LOG_INFO("GAME", "Bunker built: " << session_.map().width << "x" << session_.map().height
+             << ", cores=" << session_.coresRequired()
+             << ", mode=" << challengeModeName(challengeMode)
+             << ", loreClues=" << session_.map().loreClues.size());
     clearPendingInputs();
     syncRelativeMouseMode();
     syncTextInputMode();
@@ -437,9 +437,9 @@ void Application::startCoopClientRun(uint64_t seed, Difficulty difficulty, Chall
     peer_.setResumeEnabled(true);
 
     const int assignedSlot = (peer_.assignedPlayerId() == 0) ? 0 : 1;
-    LOG_INFO("COOP", "Starte Co-op Match: slot=" << assignedSlot
-             << ", karte=" << difficultyName(difficulty)
-             << ", modus=" << challengeModeName(challengeMode)
+    LOG_INFO("COOP", "Starting co-op match: slot=" << assignedSlot
+             << ", map=" << difficultyName(difficulty)
+             << ", mode=" << challengeModeName(challengeMode)
              << ", seed=" << seed);
     session_.startCoopRun(seed, difficulty, GameMode::CoopClient, assignedSlot, challengeMode);
     if (resumed) {
@@ -449,11 +449,11 @@ void Application::startCoopClientRun(uint64_t seed, Difficulty difficulty, Chall
         beginRecordedRun(); // a resumed match is still the same run: never record it twice
     }
     renderer_.rebuildLevelGeometry(session_.map());
-    LOG_INFO("COOP", "Co-op Mega-Bunker gebaut: " << session_.map().width << "x" << session_.map().height
-             << ", Kerne=" << session_.coresRequired()
-             << ", Modus=" << challengeModeName(challengeMode)
-             << ", DualConsoles=" << session_.map().dualConsoles.size()
-             << ", LoreClues=" << session_.map().loreClues.size());
+    LOG_INFO("COOP", "Co-op mega-bunker built: " << session_.map().width << "x" << session_.map().height
+             << ", cores=" << session_.coresRequired()
+             << ", mode=" << challengeModeName(challengeMode)
+             << ", dualConsoles=" << session_.map().dualConsoles.size()
+             << ", loreClues=" << session_.map().loreClues.size());
 
     clearPendingInputs();
     syncRelativeMouseMode();
@@ -503,10 +503,10 @@ void Application::startClientConnecting(const std::string& address) {
     lobbyState_ = NetLobbyState{};
 
     const std::string callsign = settings_.playerCallsign.empty() ? "OPERATIVE" : settings_.playerCallsign;
-    LOG_INFO("NET", "Verbinde mit Dedicated Server '" << address << "' als '" << callsign << "'...");
+    LOG_INFO("NET", "Connecting to dedicated server '" << address << "' as '" << callsign << "'...");
     if (!peer_.startClient(address, DEFAULT_COOP_PORT, callsign)) {
-        LOG_WARN("NET", "Ungültige Server-Adresse: '" << address << "'");
-        coopStatusText_ = "UNGÜLTIGE ADRESSE: " + address;
+        LOG_WARN("NET", "Invalid server address: '" << address << "'");
+        coopStatusText_ = "INVALID ADDRESS: " + address;
         prevPeerConnState_ = PeerConnectionState::Disconnected;
         return;
     }
@@ -644,7 +644,7 @@ void Application::syncRelativeMouseMode() {
         pendingMouseDx_ = 0.0f;
         pendingMouseDy_ = 0.0f;
         if (wantRelative) {
-            pad_.suppressHeld(); // e.g. the button that clicked "FORTSETZEN"
+            pad_.suppressHeld(); // e.g. the button that clicked "RESUME"
             cursorX_ = 0.5f * static_cast<float>(pixelW_);
             cursorY_ = 0.5f * static_cast<float>(pixelH_);
         }
@@ -996,18 +996,18 @@ void Application::handlePeerDisconnectIfNeeded() {
 
     if (session_.isCoop() && nowGone) {
         const std::string msg = (curState == PeerConnectionState::TimedOut)
-            ? (awaitingResync_ ? "WIEDERVERBINDUNG FEHLGESCHLAGEN (TIMEOUT)"
-                               : "VERBINDUNG ZUM SERVER GETRENNT (TIMEOUT)")
-            : "VERBINDUNG ZUM SERVER GETRENNT";
+            ? (awaitingResync_ ? "RECONNECT FAILED (TIMEOUT)"
+                               : "DISCONNECTED FROM SERVER (TIMEOUT)")
+            : "DISCONNECTED FROM SERVER";
         disconnectCoopToTitle(msg, true);
         return;
     }
 
     if (inCoopLobby_ && wasConnected && nowGone) {
         const std::string msg = (curState == PeerConnectionState::TimedOut)
-            ? "VERBINDUNG ZUM SERVER GETRENNT (TIMEOUT)"
-            : "VERBINDUNG ZUM SERVER GETRENNT";
-        LOG_WARN("NET", "Lobby-Verbindung verloren: " << msg);
+            ? "DISCONNECTED FROM SERVER (TIMEOUT)"
+            : "DISCONNECTED FROM SERVER";
+        LOG_WARN("NET", "Lobby connection lost: " << msg);
         stopCoopNetworking(false);
         openCoopLobby(msg);
         return;
@@ -1031,7 +1031,7 @@ void Application::tickCoopLobby(float dt) {
         lanDiscovery_.stop();
         coopStatusText_.clear();
         seedInitialLobbyState();
-        LOG_INFO("NET", "Mit Server verbunden: '" << lobbyState_.serverName
+        LOG_INFO("NET", "Connected to server: '" << lobbyState_.serverName
                  << "' (Slot=" << peer_.assignedPlayerId() << ", RTT=" << peer_.stats().rttMs << "ms)");
     }
 
@@ -1054,7 +1054,7 @@ void Application::tickCoopLobby(float dt) {
         } else if (ev.type == NetReliableEventType::ReturnToLobby) {
             lobbyState_.inMatch = false;
         } else if (ev.type == NetReliableEventType::Disconnect) {
-            coopStatusText_ = "VERBINDUNG ZUM SERVER GETRENNT";
+            coopStatusText_ = "DISCONNECTED FROM SERVER";
         }
     }
 
@@ -1074,8 +1074,8 @@ void Application::holdCoopClientForReconnect(float dt) {
 
     const int secs = static_cast<int>(std::ceil(peer_.reconnectSecondsRemaining()));
     session_.showStatusBanner(
-        peer_.isConnected() ? std::string("VERBUNDEN – SYNCHRONISIERE...")
-                            : "VERBINDUNG VERLOREN – VERBINDE NEU (" + std::to_string(secs) + " s)",
+        peer_.isConnected() ? std::string("CONNECTED – SYNCING...")
+                            : "CONNECTION LOST – RECONNECTING (" + std::to_string(secs) + " s)",
         1.0f);
 }
 
@@ -1101,7 +1101,7 @@ void Application::tickCoopClient(float dt, const PlayerInput& localInput) {
             NetReliableEvent ev{};
             ev.type = NetReliableEventType::ReturnToLobby;
             handleClientReliableEvent(ev);
-            coopStatusText_ = "WIEDER VERBUNDEN – MATCH BEENDET";
+            coopStatusText_ = "RECONNECTED – MATCH ENDED";
         }
     }
 
@@ -1408,16 +1408,16 @@ void Application::applyWorldSnapshotOnClient(const NetWorldSnapshot& snap,
             if (pickups[i].type == ItemType::Battery && distXZ(localPos, pickups[i].worldPos) < 3.2f) {
                 audio_.play2D(SoundId::ItemPickup, 0.85f, 1.05f);
                 const int chargePct = static_cast<int>(std::round(targetSession.balanceProfile().batteryPickupPercent));
-                targetSession.showStatusBanner("BATTERIE AUFGENOMMEN (+" + std::to_string(chargePct) + "%)", 2.5f);
+                targetSession.showStatusBanner("BATTERY PICKED UP (+" + std::to_string(chargePct) + "%)", 2.5f);
             } else if (pickups[i].type == ItemType::GlowstickPack && distXZ(localPos, pickups[i].worldPos) < 3.2f) {
                 audio_.play2D(SoundId::ItemPickup, 0.85f, 1.15f);
-                targetSession.showStatusBanner("KNICKLICHT-PACK AUFGENOMMEN (+3)", 2.5f);
+                targetSession.showStatusBanner("GLOWSTICK PACK PICKED UP (+3)", 2.5f);
             } else if (pickups[i].type == ItemType::NoiseDecoy && distXZ(localPos, pickups[i].worldPos) < 3.2f) {
                 audio_.play2D(SoundId::ItemPickup, 0.85f, 0.95f);
-                targetSession.showStatusBanner("GERÄUSCHKÖDER AUFGENOMMEN", 2.5f);
+                targetSession.showStatusBanner("NOISE DECOY PICKED UP", 2.5f);
             } else if (pickups[i].type == ItemType::Flashbang && distXZ(localPos, pickups[i].worldPos) < 3.2f) {
                 audio_.play2D(SoundId::ItemPickup, 0.85f, 0.90f);
-                targetSession.showStatusBanner("BLENDGRANATE AUFGENOMMEN", 2.5f);
+                targetSession.showStatusBanner("FLASHBANG PICKED UP", 2.5f);
             }
         }
         pickups[i].collected = nowCollected;
@@ -1566,7 +1566,7 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
             if (resumed) {
                 restoreViewFromSnapshot_ = true;
                 session_.skipIntro();
-                session_.showStatusBanner("WIEDER VERBUNDEN", 3.5f);
+                session_.showStatusBanner("RECONNECTED", 3.5f);
                 if (wasPaused) {
                     session_.setState(GameState::Paused);
                     syncRelativeMouseMode();
@@ -1607,19 +1607,19 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
             const int downedSecs = static_cast<int>(std::round(session_.balanceProfile().downedDuration));
             if (ev.actorId == localId) {
                 session_.showStatusBanner(
-                    "SCHWER VERLETZT! WARTE AUF PARTNER-WIEDERBELEBUNG (" +
+                    "CRITICAL! WAITING FOR PARTNER REVIVE (" +
                         std::to_string(downedSecs) + "s)!",
                     5.0f);
             } else {
                 if (session_.balanceProfile().showDownedSectorHint) {
                     const SectorId downedSec = static_cast<SectorId>(std::min<uint64_t>(ev.param64, 3ULL));
                     session_.showStatusBanner(
-                        "PARTNER AM BODEN IN " + std::string(sectorLabel(downedSec)) +
-                            "! RETTE IHN (" + std::to_string(downedSecs) + "s)!",
+                        "PARTNER DOWN IN " + std::string(sectorLabel(downedSec)) +
+                            "! SAVE THEM (" + std::to_string(downedSecs) + "s)!",
                         6.0f);
                 } else {
                     session_.showStatusBanner(
-                        "PARTNER AM BODEN! RETTE IHN INNERHALB VON " +
+                        "PARTNER DOWN! SAVE THEM WITHIN " +
                             std::to_string(downedSecs) + "s!",
                         5.0f);
                 }
@@ -1630,14 +1630,14 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
 
         case NetReliableEventType::PlayerRevived:
             audio_.play2D(SoundId::ReviveComplete, 0.92f, 1.0f);
-            session_.showStatusBanner((ev.targetId == localIdx) ? "DU WURDEST WIEDERBELEBT!" : "PARTNER WIEDERBELEBT!", 3.5f);
+            session_.showStatusBanner((ev.targetId == localIdx) ? "YOU WERE REVIVED!" : "PARTNER REVIVED!", 3.5f);
             break;
 
         case NetReliableEventType::PlayerDied:
             session_.showStatusBanner(
                 (ev.actorId == localId)
-                    ? "VERBLUTET – SPECTATOR-KAMERA AKTIV"
-                    : "PARTNER VERBLUTET – SOLO-NOTFALL-OVERRIDE AKTIV!",
+                    ? "BLED OUT – SPECTATOR CAMERA ACTIVE"
+                    : "PARTNER BLED OUT – SOLO EMERGENCY OVERRIDE ACTIVE!",
                 4.5f);
             break;
 
@@ -1649,10 +1649,10 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
                 session_.interactables().exitGate().alarmActive = true;
                 audio_.play2D(SoundId::ExitAlarm, 0.72f, 1.0f);
                 session_.showStatusBanner(
-                    "ALLE ENERGIEKERNE GESAMMELT – AKTIVIERT BEIDE AUSGANGS-KONSOLEN!", 6.0f);
+                    "ALL ENERGY CORES COLLECTED – ACTIVATE BOTH EXIT CONSOLES!", 6.0f);
             } else {
                 session_.showStatusBanner(
-                    "ENERGIEKERN GESAMMELT (" + std::to_string(count) + "/" +
+                    "ENERGY CORE COLLECTED (" + std::to_string(count) + "/" +
                         std::to_string(session_.coresRequired()) + ")",
                     3.5f);
             }
@@ -1662,7 +1662,7 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
         case NetReliableEventType::VaultOpened:
             audio_.play2D(SoundId::DualConsoleLock, 0.85f, 1.05f);
             audio_.play3D(SoundId::VaultOpen, glm::vec3(ev.x, ev.y + 1.5f, ev.z), 0.95f, 1.0f, 4.0f, 34.0f, true);
-            session_.showStatusBanner("CO-OP VORRATSKAMMER GEÖFFNET!", 4.5f);
+            session_.showStatusBanner("CO-OP SUPPLY VAULT OPENED!", 4.5f);
             break;
 
         case NetReliableEventType::ExitUnlocked:
@@ -1670,7 +1670,7 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
             session_.interactables().exitGate().alarmActive = true;
             audio_.play2D(SoundId::DualConsoleLock, 0.95f, 1.10f);
             audio_.play2D(SoundId::ExitAlarm, 0.80f, 1.0f);
-            session_.showStatusBanner("AUSGANGS-LUFTSCHLEUSE ENTSPERRT – ALLE ZUM AUSGANG!", 6.0f);
+            session_.showStatusBanner("EXIT AIRLOCK UNLOCKED – EVERYONE TO THE EXIT!", 6.0f);
             break;
 
         case NetReliableEventType::JumpscareTrigger:
@@ -1683,12 +1683,12 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
             break;
 
         case NetReliableEventType::GameEnded:
-            LOG_INFO("COOP", "Match beendet: escaped=" << (ev.param64 == 1ULL ? "JA" : "NEIN")
-                     << (ev.text.empty() ? "" : (" | Grund: " + ev.text)));
+            LOG_INFO("COOP", "Match ended: escaped=" << (ev.param64 == 1ULL ? "YES" : "NO")
+                     << (ev.text.empty() ? "" : (" | Reason: " + ev.text)));
             if (ev.param64 == 1ULL) {
                 session_.setState(GameState::Escaped);
                 audio_.play2D(SoundId::CorePickup, 0.90f, 1.25f);
-                session_.showStatusBanner("LUFTSCHLEUSE PASSIERT – CO-OP FLUCHT GELUNGEN!", 5.0f);
+                session_.showStatusBanner("AIRLOCK CLEARED – CO-OP ESCAPE SUCCESSFUL!", 5.0f);
             } else {
                 if (!ev.text.empty()) {
                     session_.setDeathCause(ev.text);
@@ -1699,7 +1699,7 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
             break;
 
         case NetReliableEventType::ReturnToLobby:
-            LOG_INFO("COOP", "Server wechselt zurück in die Lobby.");
+            LOG_INFO("COOP", "Server returned to lobby.");
             peer_.setResumeEnabled(false);
             awaitingResync_ = false;
             enterTitleShowcase(ui_.titleSeed(), ui_.titleChallengeMode());
@@ -1707,14 +1707,14 @@ void Application::handleClientReliableEvent(const NetReliableEvent& ev) {
             lobbyState_.inMatch = false;
             lobbyState_.slots[0].ready = false;
             lobbyState_.slots[1].ready = false;
-            coopStatusText_ = "ZURÜCK IN DER SERVER-LOBBY";
+            coopStatusText_ = "RETURNED TO SERVER LOBBY";
             syncRelativeMouseMode();
             syncTextInputMode();
             break;
 
         case NetReliableEventType::Disconnect:
-            LOG_WARN("NET", "Server hat Disconnect-Signal gesendet.");
-            disconnectCoopToTitle("VERBINDUNG ZUM SERVER GETRENNT", true);
+            LOG_WARN("NET", "Server sent disconnect signal.");
+            disconnectCoopToTitle("DISCONNECTED FROM SERVER", true);
             break;
     }
 }

@@ -288,11 +288,11 @@ bool AudioEngine::init(const std::string& overrideDir) {
 
     impl_->device = alcOpenDevice(nullptr);
     if (impl_->device == nullptr) {
-        LOG_WARN("AUDIO", "OpenAL Ausgabegerät nicht verfügbar – starte im Silent-Modus.");
+        LOG_WARN("AUDIO", "OpenAL output device unavailable - starting in silent mode.");
         return false;
     }
     const ALCchar* devName = alcGetString(impl_->device, ALC_DEVICE_SPECIFIER);
-    LOG_INFO("AUDIO", "OpenAL Ausgabegerät: " << (devName != nullptr ? devName : "(default)"));
+    LOG_INFO("AUDIO", "OpenAL output device: " << (devName != nullptr ? devName : "(default)"));
 
     const bool hasEfxExt = (alcIsExtensionPresent(impl_->device, ALC_EXT_EFX_NAME) == AL_TRUE);
     if (hasEfxExt) {

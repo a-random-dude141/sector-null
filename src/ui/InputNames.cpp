@@ -19,26 +19,26 @@ std::string keyDisplayName(int scancode) {
     switch (scancode) {
         case kKeyNone:               return "-";
         case SDL_SCANCODE_LSHIFT:    return "SHIFT";
-        case SDL_SCANCODE_RSHIFT:    return "SHIFT R";
-        case SDL_SCANCODE_LCTRL:     return "STRG";
-        case SDL_SCANCODE_RCTRL:     return "STRG R";
+        case SDL_SCANCODE_RSHIFT:    return "R-SHIFT";
+        case SDL_SCANCODE_LCTRL:     return "CTRL";
+        case SDL_SCANCODE_RCTRL:     return "R-CTRL";
         case SDL_SCANCODE_LALT:      return "ALT";
-        case SDL_SCANCODE_RALT:      return "ALTGR";
-        case SDL_SCANCODE_SPACE:     return "LEERTASTE";
+        case SDL_SCANCODE_RALT:      return "R-ALT";
+        case SDL_SCANCODE_SPACE:     return "SPACE";
         case SDL_SCANCODE_RETURN:    return "ENTER";
-        case SDL_SCANCODE_CAPSLOCK:  return "FESTSTELL";
-        case SDL_SCANCODE_UP:        return "PFEIL HOCH";
-        case SDL_SCANCODE_DOWN:      return "PFEIL RUNTER";
-        case SDL_SCANCODE_LEFT:      return "PFEIL LINKS";
-        case SDL_SCANCODE_RIGHT:     return "PFEIL RECHTS";
+        case SDL_SCANCODE_CAPSLOCK:  return "CAPS LOCK";
+        case SDL_SCANCODE_UP:        return "UP ARROW";
+        case SDL_SCANCODE_DOWN:      return "DOWN ARROW";
+        case SDL_SCANCODE_LEFT:      return "LEFT ARROW";
+        case SDL_SCANCODE_RIGHT:     return "RIGHT ARROW";
         default: break;
     }
-    // Layout aware (e.g. Y/Z on German keyboards)
+    // Layout-aware key name (e.g. Y/Z on non-US keyboards)
     const SDL_Keycode key =
         SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(scancode), SDL_KMOD_NONE, false);
     std::string name = SDL_GetKeyName(key);
     if (name.empty()) {
-        return "TASTE " + std::to_string(scancode);
+        return "KEY " + std::to_string(scancode);
     }
     for (char& c : name) {
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
@@ -49,7 +49,7 @@ std::string keyDisplayName(int scancode) {
 std::string padDisplayName(int code) {
     static constexpr const char* kNames[] = {
         "A", "B", "X", "Y", "BACK", "GUIDE", "START", "L3", "R3", "LB", "RB",
-        "D-OBEN", "D-UNTEN", "D-LINKS", "D-RECHTS"};
+        "D-UP", "D-DOWN", "D-LEFT", "D-RIGHT"};
     if (code >= 0 && code < static_cast<int>(std::size(kNames))) {
         return kNames[code];
     }

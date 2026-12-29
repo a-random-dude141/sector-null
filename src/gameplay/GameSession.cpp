@@ -19,62 +19,62 @@ struct RunIntroTemplate {
 
 constexpr std::array<RunIntroTemplate, 6> kSpRunIntros = {{
     {
-        "BAND ÜBERSPIELT // SEKTOR 0 GELÖSCHT",
-        "DER AUFZUG NACH OBEN IST SEIT 1996 ZU.",
-        "HOL DIE KERNE. DIESMAL BLEIB IM LICHT."
+        "TAPE OVERWRITTEN // SECTOR 0 PURGED",
+        "THE ELEVATOR UP HAS BEEN SEALED SINCE 1996.",
+        "FIND THE CORES. STAY IN THE LIGHT THIS TIME."
     },
     {
-        "AUSWEIS: OPERATIVE-01 // DATUM: HEUTE",
-        "WARUM TRÄGT DEIN SPIND SCHON DIE 04?",
-        "UNIT-01 ZEICHNET AUF. VERSTECK DICH."
+        "ID: OPERATIVE-01 // ISSUED: TODAY",
+        "WHY DOES YOUR LOCKER ALREADY SAY 04?",
+        "UNIT-01 IS RECORDING. HIDE."
     },
     {
-        "OPTIK-SPERRE AKTIV // STROM: NOTBETRIEB",
-        "SUBJECT-04 SIEHT NICHT. ES HÖRT ALLES.",
-        "ZÄHL DIE SCHRITTE. ATME IM SPIND NICHT."
+        "OPTIC LOCK ACTIVE // POWER: EMERGENCY",
+        "SUBJECT-04 CANNOT SEE. IT HEARS EVERYTHING.",
+        "COUNT YOUR STEPS. DO NOT BREATHE IN LOCKERS."
     },
     {
-        "PROTOKOLL: 01 WÄCHTER. 04 BLIND. 13 ...",
-        "WO SIND 02 BIS 08? ARCHIV UNVOLLSTÄNDIG.",
-        "WENN ETWAS IM FLUR STEHT: SIEH NICHT WEG."
+        "PROTOCOL: 01 SENTINEL. 04 BLIND. 13 ...",
+        "WHERE ARE 02 TO 08? ARCHIVE INCOMPLETE.",
+        "IF IT STANDS IN THE HALL: DO NOT LOOK AWAY."
     },
     {
-        "WIEDERHERSTELLUNG // SEKTOR-NEUSTART",
-        "AM BODEN LIEGEN FREMDE KNICKLICHTER.",
-        "DIE SCHLEUSE ÖFFNET ERST MIT ALLEN KERNEN."
+        "RECOVERY MODE // SECTOR RESTART",
+        "STRANGE GLOWSTICKS LIE ON THE FLOOR.",
+        "THE AIRLOCK OPENS ONLY WITH EVERY CORE."
     },
     {
-        "BIOMETRIE: STIMME OK // PULS UNKLAR",
-        "EINHEITEN VERBLEIBEN NACH NEUSTART.",
-        "FIND DIE KERNE. TRAU KEINEM GERÄUSCH."
+        "BIOMETRICS: VOICE OK // PULSE UNCLEAR",
+        "UNITS REMAIN ACTIVE AFTER RESTART.",
+        "FIND THE CORES. TRUST NO SOUND."
     }
 }};
 
 constexpr std::array<RunIntroTemplate, 5> kCoopRunIntros = {{
     {
-        "LOG-EINTRAG: 2 REIN // 3 RAUS [UNKLAR]",
-        "IHR SEID GETRENNT. HALTET FUNK-KONTAKT.",
-        "DOCH NICHT JEDE STIMME IM FUNK IST ECHT."
+        "LOG ENTRY: 2 IN // 3 OUT [UNVERIFIED]",
+        "YOU WERE SEPARATED. KEEP RADIO CONTACT.",
+        "NOT EVERY VOICE ON THE RADIO IS REAL."
     },
     {
-        "TESTLAUF UNIT-09 // ZWEI SIGNALE AKTIV",
-        "ES TRÄGT EUREN ANZUG. ES KENNT EURE FARBE.",
-        "PRÜF DAS LICHT. PRÜF DAS FLIMMERN."
+        "TEST RUN UNIT-09 // TWO SIGNALS ACTIVE",
+        "IT WEARS YOUR SUIT. IT KNOWS YOUR COLOR.",
+        "CHECK THE LIGHT. WATCH FOR THE FLICKER."
     },
     {
-        "FUNK-WARNUNG // ECHO IN SEKTOR B",
-        "DER LETZTE PING KAM NACH PULSVERLUST.",
-        "FINDET EUCH. DIE SCHLEUSE BRAUCHT BEIDE."
+        "RADIO ALERT // ECHO IN SECTOR B",
+        "THE LAST PING CAME AFTER PULSE LOSS.",
+        "FIND EACH OTHER. THE AIRLOCK NEEDS BOTH."
     },
     {
-        "DOPPEL-KONSOLE GESPERRT // AUSWEIS: HEUTE",
-        "WER HAT DIE KNICKLICHTER VOR EUCH GEWORFEN?",
-        "SAMMELT ALLE KERNE. LASST NIEMANDEN ZURÜCK."
+        "DUAL CONSOLE LOCKED // ID ISSUED: TODAY",
+        "WHO THREW THOSE GLOWSTICKS BEFORE YOU?",
+        "COLLECT EVERY CORE. LEAVE NO ONE BEHIND."
     },
     {
-        "STIMMEN-ABGLEICH: 2 AGENTEN // 3 ECHOS",
-        "WIR STANDEN AN DER KONSOLE. SEIN LICHT AUS.",
-        "REDE LEISE. SUBJECT-04 UND UNIT-09 HÖREN."
+        "VOICE MATCH: 2 OPERATIVES // 3 ECHOES",
+        "WE STOOD AT THE CONSOLE. HIS LIGHT WAS OFF.",
+        "SPEAK SOFTLY. SUBJECT-04 AND UNIT-09 LISTEN."
     }
 }};
 
@@ -89,22 +89,22 @@ std::string buildDeathCauseText(MonsterType type, bool rippedFromLocker) {
     switch (type) {
         case MonsterType::Sentinel:
             return rippedFromLocker
-                       ? "AUS SPIND GEZERRT VON UNIT-01 (SENTINEL)"
-                       : "ERFASST VON UNIT-01 (SENTINEL)";
+                       ? "DRAGGED FROM LOCKER BY UNIT-01 (SENTINEL)"
+                       : "CAUGHT BY UNIT-01 (SENTINEL)";
         case MonsterType::Listener:
             return rippedFromLocker
-                       ? "AUS SPIND GEZERRT VON SUBJECT-04 (LISTENER)"
-                       : "ERFASST VON SUBJECT-04 (LISTENER)";
+                       ? "DRAGGED FROM LOCKER BY SUBJECT-04 (LISTENER)"
+                       : "CAUGHT BY SUBJECT-04 (LISTENER)";
         case MonsterType::Mimic:
             return rippedFromLocker
-                       ? "AUS SPIND GEZERRT VON UNIT-09 (MIMIC)"
-                       : "GETÄUSCHT UND ERFASST VON UNIT-09 (MIMIC)";
+                       ? "DRAGGED FROM LOCKER BY UNIT-09 (MIMIC)"
+                       : "DECEIVED AND CAUGHT BY UNIT-09 (MIMIC)";
         case MonsterType::Watcher:
             return rippedFromLocker
-                       ? "AUS SPIND GEZERRT VOM STARRER (UNIT-13)"
-                       : "VOM STARRER ERFASST (UNIT-13) – SIEH NICHT WEG";
+                       ? "DRAGGED FROM LOCKER BY WATCHER (UNIT-13)"
+                       : "CAUGHT BY WATCHER (UNIT-13) – DO NOT LOOK AWAY";
     }
-    return "ERFASST IM BUNKER";
+    return "CAUGHT IN THE BUNKER";
 }
 
 } // namespace
@@ -163,7 +163,7 @@ void GameSession::startNewRun(uint64_t seed, Difficulty diff, ChallengeMode chal
     statusBanner_.clear();
     statusBannerTimer_ = 0.0f;
     pendingIntroBanner_ =
-        "MISSION: SAMMLE " + std::to_string(coresRequired_) + " ENERGIEKERNE UND ERREICHE DEN AUSGANG";
+        "MISSION: COLLECT " + std::to_string(coresRequired_) + " ENERGY CORES AND REACH THE EXIT";
     pendingIntroBannerDuration_ = 5.5f;
 }
 
@@ -232,8 +232,8 @@ void GameSession::startCoopRun(uint64_t seed,
     statusBanner_.clear();
     statusBannerTimer_ = 0.0f;
     pendingIntroBanner_ =
-        "CO-OP: FINDET EUCH – SAMMELT " + std::to_string(coresRequired_) +
-        " ENERGIEKERNE & ÖFFNET BEIDE AUSGANGS-KONSOLEN!";
+        "CO-OP: FIND EACH OTHER – COLLECT " + std::to_string(coresRequired_) +
+        " ENERGY CORES & ACTIVATE BOTH EXIT CONSOLES!";
     pendingIntroBannerDuration_ = 6.0f;
 }
 
@@ -444,14 +444,14 @@ void GameSession::initRunIntro(uint64_t seed, bool isCoopRun) {
     if (isCoopRun) {
         const std::size_t idx = static_cast<std::size_t>(h % kCoopRunIntros.size());
         const RunIntroTemplate& tpl = kCoopRunIntros[idx];
-        introData_.header = "CAM-04 // BAND #" + tapeStr + " // CO-OP BKR-NULL";
+        introData_.header = "CAM-04 // TAPE #" + tapeStr + " // CO-OP BKR-NULL";
         introData_.line1 = tpl.line1;
         introData_.line2 = tpl.line2;
         introData_.line3 = tpl.line3;
     } else {
         const std::size_t idx = static_cast<std::size_t>(h % kSpRunIntros.size());
         const RunIntroTemplate& tpl = kSpRunIntros[idx];
-        introData_.header = "CAM-04 // BAND #" + tapeStr + " // BKR-NULL";
+        introData_.header = "CAM-04 // TAPE #" + tapeStr + " // BKR-NULL";
         introData_.line1 = tpl.line1;
         introData_.line2 = tpl.line2;
         introData_.line3 = tpl.line3;
@@ -846,7 +846,7 @@ void GameSession::handleInteraction(const std::vector<bool>& closedDoorMask) {
                     locker->id, *locker, p, map_, closedDoorMask);
                 p.enterLocker(*locker, witnessed, noiseBus_, soundEvents_);
                 if (witnessed) {
-                    showStatusBanner("DU WURDEST GESEHEN!", 2.5f);
+                    showStatusBanner("YOU WERE SPOTTED!", 2.5f);
                 }
             }
             break;
@@ -859,7 +859,7 @@ void GameSession::handleInteraction(const std::vector<bool>& closedDoorMask) {
                 ((candidate->type == ItemType::NoiseDecoy && p.decoys() >= MAX_THROWABLES_PER_TYPE) ||
                  (candidate->type == ItemType::Flashbang && p.flashbangs() >= MAX_THROWABLES_PER_TYPE))) {
                 if (p.playerIndex() == localPlayerIndex_) {
-                    showStatusBanner("KEIN PLATZ MEHR (MAX. 3)", 2.0f);
+                    showStatusBanner("NO SPACE LEFT (MAX 3)", 2.0f);
                 }
                 break;
             }
@@ -882,16 +882,16 @@ void GameSession::handleInteraction(const std::vector<bool>& closedDoorMask) {
                     if (coresCollected_ >= coresRequired_) {
                         interactables_.unlockExitGate(soundEvents_);
                         showStatusBanner(
-                            "ALLE ENERGIEKERNE GESAMMELT – AUSGANGS-LUFTSCHLEUSE ENTSPERRT!",
+                            "ALL ENERGY CORES COLLECTED – EXIT AIRLOCK UNLOCKED!",
                             6.0f);
                     } else if (newlyActivated > 0) {
                         showStatusBanner(
-                            "ENERGIEKERN " + std::to_string(coresCollected_) + "/" +
-                                std::to_string(coresRequired_) + " – WARNUNG: NEUER JÄGER AKTIV!",
+                            "ENERGY CORE " + std::to_string(coresCollected_) + "/" +
+                                std::to_string(coresRequired_) + " – WARNING: NEW HUNTER ACTIVE!",
                             5.0f);
                     } else {
                         showStatusBanner(
-                            "ENERGIEKERN GESAMMELT (" + std::to_string(coresCollected_) + "/" +
+                            "ENERGY CORE COLLECTED (" + std::to_string(coresCollected_) + "/" +
                                 std::to_string(coresRequired_) + ")",
                             3.5f);
                     }
@@ -903,26 +903,26 @@ void GameSession::handleInteraction(const std::vector<bool>& closedDoorMask) {
                     const int chargePct = static_cast<int>(std::round(charge));
                     p.addBattery(charge);
                     soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.85f, 1.05f));
-                    showStatusBanner("BATTERIE AUFGENOMMEN (+" + std::to_string(chargePct) + "%)", 2.5f);
+                    showStatusBanner("BATTERY PICKED UP (+" + std::to_string(chargePct) + "%)", 2.5f);
                     break;
                 }
 
                 case ItemType::GlowstickPack:
                     p.addGlowsticks(3);
                     soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.85f, 1.15f));
-                    showStatusBanner("KNICKLICHT-PACK AUFGENOMMEN (+3)", 2.5f);
+                    showStatusBanner("GLOWSTICK PACK PICKED UP (+3)", 2.5f);
                     break;
 
                 case ItemType::NoiseDecoy:
                     p.setThrowables(p.decoys() + 1, p.flashbangs());
                     soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.85f, 0.95f));
-                    showStatusBanner("GERÄUSCHKÖDER AUFGENOMMEN", 2.5f);
+                    showStatusBanner("NOISE DECOY PICKED UP", 2.5f);
                     break;
 
                 case ItemType::Flashbang:
                     p.setThrowables(p.decoys(), p.flashbangs() + 1);
                     soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.85f, 0.90f));
-                    showStatusBanner("BLENDGRANATE AUFGENOMMEN", 2.5f);
+                    showStatusBanner("FLASHBANG PICKED UP", 2.5f);
                     break;
             }
             break;
@@ -934,13 +934,13 @@ void GameSession::handleInteraction(const std::vector<bool>& closedDoorMask) {
                 clearRunIntro();
                 interactPrompt_.clear();
                 soundEvents_.push_back(makeSound2D(SoundId::CorePickup, 0.90f, 1.25f));
-                showStatusBanner("LUFTSCHLEUSE PASSIERT – FLUCHT GELUNGEN!", 5.0f);
+                showStatusBanner("AIRLOCK CLEARED – ESCAPE SUCCESSFUL!", 5.0f);
             } else {
                 const int remaining = std::max(0, coresRequired_ - coresCollected_);
                 soundEvents_.push_back(makeSound2D(SoundId::UiClick, 0.70f, 0.68f));
                 showStatusBanner(
-                    "AUSGANG GESPERRT – NOCH " + std::to_string(remaining) +
-                        (remaining == 1 ? " ENERGIEKERN BENÖTIGT" : " ENERGIEKERNE BENÖTIGT"),
+                    "EXIT LOCKED – " + std::to_string(remaining) +
+                        (remaining == 1 ? " MORE ENERGY CORE REQUIRED" : " MORE ENERGY CORES REQUIRED"),
                     3.0f);
             }
             break;
@@ -1013,7 +1013,7 @@ void GameSession::update(float dt, const PlayerInput& input, const GameSettings&
             clearRunIntro();
             interactPrompt_.clear();
             soundEvents_.push_back(makeSound2D(SoundId::CorePickup, 0.90f, 1.25f));
-            showStatusBanner("LUFTSCHLEUSE PASSIERT – FLUCHT GELUNGEN!", 5.0f);
+            showStatusBanner("AIRLOCK CLEARED – ESCAPE SUCCESSFUL!", 5.0f);
             return;
         }
     }
@@ -1059,18 +1059,18 @@ void GameSession::update(float dt, const PlayerInput& input, const GameSettings&
         playerFearLevels_[0] = 1.0f;
 
         if (p.health() <= 1) {
-            showStatusBanner("VERLETZT! FLIEH & VERSTECK DICH – NÄCHSTER TREFFER TÖDLICH!", 4.5f);
+            showStatusBanner("INJURED! FLEE & HIDE – NEXT HIT IS FATAL!", 4.5f);
         } else {
             showStatusBanner(
-                "VERLETZT (" + std::to_string(p.health()) + "/" +
-                    std::to_string(p.maxHealth()) + ") – FLIEH & VERSTECK DICH!",
+                "INJURED (" + std::to_string(p.health()) + "/" +
+                    std::to_string(p.maxHealth()) + ") – FLEE & HIDE!",
                 4.0f);
         }
     } else {
         // Recover +1 HP after remaining undetected & far from monsters (Easy / Normal)
         const bool safeFromMonsters = !anyMonsterChasing_ && (nearestMonsterDistance_ >= 10.0f);
         if (p.tickSingleplayerRecovery(clampedDt, safeFromMonsters)) {
-            showStatusBanner("ATEM BERUHIGT – ZUSTAND STABILISIERT", 3.5f);
+            showStatusBanner("BREATHING STEADY – CONDITION STABILIZED", 3.5f);
             soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.55f, 0.88f));
         }
     }
@@ -1148,7 +1148,7 @@ void GameSession::handleCoopInteraction(int playerIdx, const std::vector<bool>& 
             if (door != nullptr && door->isVaultDoor && !door->vaultUnlocked) {
                 if (isLocal) {
                     soundEvents_.push_back(makeSound2D(SoundId::UiClick, 0.70f, 0.65f));
-                    showStatusBanner("TRESOR GESPERRT – AKTIVIERT BEIDE KONSOLEN!", 3.0f);
+                    showStatusBanner("VAULT LOCKED – ACTIVATE BOTH CONSOLES!", 3.0f);
                 }
                 break;
             }
@@ -1163,7 +1163,7 @@ void GameSession::handleCoopInteraction(int playerIdx, const std::vector<bool>& 
                     locker->id, *locker, p, map_, closedDoorMask);
                 p.enterLocker(*locker, witnessed, noiseBus_, soundEvents_);
                 if (witnessed && isLocal) {
-                    showStatusBanner("DU WURDEST GESEHEN!", 2.5f);
+                    showStatusBanner("YOU WERE SPOTTED!", 2.5f);
                 }
             }
             break;
@@ -1176,7 +1176,7 @@ void GameSession::handleCoopInteraction(int playerIdx, const std::vector<bool>& 
                 ((candidate->type == ItemType::NoiseDecoy && p.decoys() >= MAX_THROWABLES_PER_TYPE) ||
                  (candidate->type == ItemType::Flashbang && p.flashbangs() >= MAX_THROWABLES_PER_TYPE))) {
                 if (p.playerIndex() == localPlayerIndex_) {
-                    showStatusBanner("KEIN PLATZ MEHR (MAX. 3)", 2.0f);
+                    showStatusBanner("NO SPACE LEFT (MAX 3)", 2.0f);
                 }
                 break;
             }
@@ -1202,23 +1202,23 @@ void GameSession::handleCoopInteraction(int playerIdx, const std::vector<bool>& 
                         static_cast<int16_t>(target.id),
                         pickupPos,
                         static_cast<uint32_t>(coresCollected_),
-                        "ENERGIEKERN " + std::to_string(coresCollected_) + "/" + std::to_string(coresRequired_)
+                        "ENERGY CORE " + std::to_string(coresCollected_) + "/" + std::to_string(coresRequired_)
                     });
 
                     if (coresCollected_ >= coresRequired_) {
                         interactables_.exitGate().alarmActive = true;
                         soundEvents_.push_back(makeSound2D(SoundId::ExitAlarm, 0.72f, 1.0f));
                         showStatusBanner(
-                            "ALLE ENERGIEKERNE GESAMMELT – AKTIVIERT BEIDE AUSGANGS-KONSOLEN!",
+                            "ALL ENERGY CORES COLLECTED – ACTIVATE BOTH EXIT CONSOLES!",
                             6.0f);
                     } else if (newlyActivated > 0) {
                         showStatusBanner(
-                            "ENERGIEKERN " + std::to_string(coresCollected_) + "/" +
-                                std::to_string(coresRequired_) + " – WARNUNG: NEUER JÄGER AKTIV!",
+                            "ENERGY CORE " + std::to_string(coresCollected_) + "/" +
+                                std::to_string(coresRequired_) + " – WARNING: NEW HUNTER ACTIVE!",
                             5.0f);
                     } else {
                         showStatusBanner(
-                            "ENERGIEKERN GESAMMELT (" + std::to_string(coresCollected_) + "/" +
+                            "ENERGY CORE COLLECTED (" + std::to_string(coresCollected_) + "/" +
                                 std::to_string(coresRequired_) + ")",
                             3.5f);
                     }
@@ -1231,7 +1231,7 @@ void GameSession::handleCoopInteraction(int playerIdx, const std::vector<bool>& 
                     p.addBattery(charge);
                     if (isLocal) {
                         soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.85f, 1.05f));
-                        showStatusBanner("BATTERIE AUFGENOMMEN (+" + std::to_string(chargePct) + "%)", 2.5f);
+                        showStatusBanner("BATTERY PICKED UP (+" + std::to_string(chargePct) + "%)", 2.5f);
                     } else {
                         soundEvents_.push_back(makeSound3D(SoundId::ItemPickup, pickupPos, 0.70f, 1.05f, 2.5f, 18.0f));
                     }
@@ -1242,7 +1242,7 @@ void GameSession::handleCoopInteraction(int playerIdx, const std::vector<bool>& 
                     p.addGlowsticks(3);
                     if (isLocal) {
                         soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.85f, 1.15f));
-                        showStatusBanner("KNICKLICHT-PACK AUFGENOMMEN (+3)", 2.5f);
+                        showStatusBanner("GLOWSTICK PACK PICKED UP (+3)", 2.5f);
                     } else {
                         soundEvents_.push_back(makeSound3D(SoundId::ItemPickup, pickupPos, 0.70f, 1.15f, 2.5f, 18.0f));
                     }
@@ -1254,7 +1254,7 @@ void GameSession::handleCoopInteraction(int playerIdx, const std::vector<bool>& 
                     p.setThrowables(p.decoys() + (isDecoy ? 1 : 0), p.flashbangs() + (isDecoy ? 0 : 1));
                     if (isLocal) {
                         soundEvents_.push_back(makeSound2D(SoundId::ItemPickup, 0.85f, 0.95f));
-                        showStatusBanner(isDecoy ? "GERÄUSCHKÖDER AUFGENOMMEN" : "BLENDGRANATE AUFGENOMMEN", 2.5f);
+                        showStatusBanner(isDecoy ? "NOISE DECOY PICKED UP" : "FLASHBANG PICKED UP", 2.5f);
                     } else {
                         soundEvents_.push_back(makeSound3D(SoundId::ItemPickup, pickupPos, 0.70f, 0.95f, 2.5f, 18.0f));
                     }
@@ -1276,31 +1276,31 @@ void GameSession::handleCoopInteraction(int playerIdx, const std::vector<bool>& 
                     clearRunIntro();
                     interactPrompt_.clear();
                     soundEvents_.push_back(makeSound2D(SoundId::CorePickup, 0.90f, 1.25f));
-                    showStatusBanner("LUFTSCHLEUSE PASSIERT – CO-OP FLUCHT GELUNGEN!", 5.0f);
+                    showStatusBanner("AIRLOCK CLEARED – CO-OP ESCAPE SUCCESSFUL!", 5.0f);
                     coopEvents_.push_back(CoopEventNotice{
                         static_cast<uint8_t>(CoopEventType::GameEnded),
                         static_cast<uint8_t>(playerIdx),
                         -1,
                         interactables_.exitGate().worldPos,
                         1u, // 1 = Escaped
-                        "FLUCHT GELUNGEN"
+                        "ESCAPE SUCCESSFUL"
                     });
                 } else if (isLocal) {
                     showStatusBanner(
                         partnerBlockingDowned
-                            ? "PARTNER IST AM BODEN – RETTE IHN ZUERST!"
-                            : "WARTE AUF PARTNER AN DER LUFTSCHLEUSE!",
+                            ? "PARTNER IS DOWN – SAVE THEM FIRST!"
+                            : "WAITING FOR PARTNER AT THE AIRLOCK!",
                         3.0f);
                 }
             } else if (isLocal) {
                 soundEvents_.push_back(makeSound2D(SoundId::UiClick, 0.70f, 0.68f));
                 if (coresCollected_ >= coresRequired_) {
-                    showStatusBanner("AUSGANG GESPERRT – BEIDE AUSGANGS-KONSOLEN AKTIVIEREN!", 3.5f);
+                    showStatusBanner("EXIT LOCKED – ACTIVATE BOTH EXIT CONSOLES!", 3.5f);
                 } else {
                     const int remaining = std::max(0, coresRequired_ - coresCollected_);
                     showStatusBanner(
-                        "AUSGANG GESPERRT – NOCH " + std::to_string(remaining) +
-                            (remaining == 1 ? " ENERGIEKERN BENÖTIGT" : " ENERGIEKERNE BENÖTIGT"),
+                        "EXIT LOCKED – " + std::to_string(remaining) +
+                            (remaining == 1 ? " MORE ENERGY CORE REQUIRED" : " MORE ENERGY CORES REQUIRED"),
                         3.0f);
                 }
             }
@@ -1444,12 +1444,12 @@ void GameSession::updateCoopDownedAndRevive(float dt,
                     static_cast<int16_t>(downedIdx),
                     downed.position(),
                     0u,
-                    "PARTNER WIEDERBELEBT!"
+                    "PARTNER REVIVED!"
                 });
                 showStatusBanner(
                     (downedIdx == localPlayerIndex_)
-                        ? "DU WURDEST WIEDERBELEBT!"
-                        : "PARTNER WIEDERBELEBT!",
+                        ? "YOU WERE REVIVED!"
+                        : "PARTNER REVIVED!",
                     3.5f);
             }
         } else {
@@ -1465,12 +1465,12 @@ void GameSession::updateCoopDownedAndRevive(float dt,
                     -1,
                     downed.position(),
                     0u,
-                    "VERBLUTET"
+                    "BLED OUT"
                 });
                 showStatusBanner(
                     (downedIdx == localPlayerIndex_)
-                        ? "VERBLUTET – SPECTATOR-KAMERA AKTIV"
-                        : "PARTNER VERBLUTET – SOLO-NOTFALL-OVERRIDE AKTIV!",
+                        ? "BLED OUT – SPECTATOR CAMERA ACTIVE"
+                        : "PARTNER BLED OUT – SOLO EMERGENCY OVERRIDE ACTIVE!",
                     4.5f);
             }
         }
@@ -1641,19 +1641,19 @@ void GameSession::updateCoopDualConsoles(float dt,
             if (dc.isExit) {
                 interactables_.unlockExitGate(soundEvents_);
                 soundEvents_.push_back(makeSound2D(SoundId::DualConsoleLock, 0.95f, 1.10f));
-                showStatusBanner("AUSGANGS-LUFTSCHLEUSE ENTSPERRT – ALLE ZUM AUSGANG!", 6.0f);
+                showStatusBanner("EXIT AIRLOCK UNLOCKED – EVERYONE TO THE EXIT!", 6.0f);
                 coopEvents_.push_back(CoopEventNotice{
                     static_cast<uint8_t>(CoopEventType::ExitUnlocked),
                     0u,
                     static_cast<int16_t>(dc.id),
                     interactables_.exitGate().worldPos,
                     0u,
-                    "AUSGANGS-LUFTSCHLEUSE ENTSPERRT!"
+                    "EXIT AIRLOCK UNLOCKED!"
                 });
             } else {
                 interactables_.unlockVaultDoor(dc.vaultDoorId, soundEvents_);
                 soundEvents_.push_back(makeSound2D(SoundId::DualConsoleLock, 0.85f, 1.05f));
-                showStatusBanner("CO-OP VORRATSKAMMER GEÖFFNET!", 4.5f);
+                showStatusBanner("CO-OP SUPPLY VAULT OPENED!", 4.5f);
                 const DoorRuntime* vDoor = interactables_.getDoor(dc.vaultDoorId);
                 const glm::vec3 vPos = (vDoor != nullptr) ? vDoor->worldPos : dc.posA;
                 coopEvents_.push_back(CoopEventNotice{
@@ -1662,7 +1662,7 @@ void GameSession::updateCoopDualConsoles(float dt,
                     static_cast<int16_t>(dc.vaultDoorId),
                     vPos,
                     static_cast<uint32_t>(dc.id),
-                    "VORRATSKAMMER GEÖFFNET!"
+                    "SUPPLY VAULT OPENED!"
                 });
             }
         }
@@ -1687,10 +1687,10 @@ void GameSession::refreshCoopLocalHudAndMimicTell(const std::vector<bool>& close
         interactPrompt_ = currentInteractTarget_.prompt;
     } else if (local.isDowned()) {
         currentInteractTarget_ = InteractTarget{};
-        interactPrompt_ = "AM BODEN – WARTE AUF PARTNER";
+        interactPrompt_ = "DOWNED – WAITING FOR PARTNER";
     } else {
         currentInteractTarget_ = InteractTarget{};
-        interactPrompt_ = "SPECTATOR-MODUS";
+        interactPrompt_ = "SPECTATOR MODE";
     }
 
     // Revive progress for HUD bar (either local reviving partner, or partner reviving local)
@@ -1844,14 +1844,14 @@ void GameSession::updateCoopHost(float dt,
             clearRunIntro();
             interactPrompt_.clear();
             soundEvents_.push_back(makeSound2D(SoundId::CorePickup, 0.90f, 1.25f));
-            showStatusBanner("LUFTSCHLEUSE PASSIERT – CO-OP FLUCHT GELUNGEN!", 5.0f);
+            showStatusBanner("AIRLOCK CLEARED – CO-OP ESCAPE SUCCESSFUL!", 5.0f);
             coopEvents_.push_back(CoopEventNotice{
                 static_cast<uint8_t>(CoopEventType::GameEnded),
                 0u,
                 -1,
                 exitPos,
                 1u,
-                "CO-OP FLUCHT GELUNGEN!"
+                "CO-OP ESCAPE SUCCESSFUL!"
             });
             return;
         }
@@ -1917,8 +1917,8 @@ void GameSession::updateCoopHost(float dt,
         const int downedSecs = static_cast<int>(std::round(balance_.downedDuration));
         std::string downedNoticeText = cause;
         if (balance_.showDownedSectorHint) {
-            downedNoticeText = "PARTNER AM BODEN IN " + std::string(sectorLabel(downedSector)) +
-                               "! RETTE IHN (" + std::to_string(downedSecs) + "s)!";
+            downedNoticeText = "PARTNER DOWN IN " + std::string(sectorLabel(downedSector)) +
+                               "! SAVE THEM (" + std::to_string(downedSecs) + "s)!";
         }
 
         coopEvents_.push_back(CoopEventNotice{
@@ -1949,17 +1949,17 @@ void GameSession::updateCoopHost(float dt,
                 aiResult.catchingMonsterTypeByIndex[pi],
                 cause);
             showStatusBanner(
-                "SCHWER VERLETZT! WARTE AUF PARTNER-WIEDERBELEBUNG (" +
+                "CRITICAL! WAITING FOR PARTNER REVIVE (" +
                     std::to_string(downedSecs) + "s)!",
                 5.0f);
         } else if (balance_.showDownedSectorHint) {
             showStatusBanner(
-                "PARTNER AM BODEN IN " + std::string(sectorLabel(downedSector)) +
-                    "! RETTE IHN (" + std::to_string(downedSecs) + "s)!",
+                "PARTNER DOWN IN " + std::string(sectorLabel(downedSector)) +
+                    "! SAVE THEM (" + std::to_string(downedSecs) + "s)!",
                 6.0f);
         } else {
             showStatusBanner(
-                "PARTNER AM BODEN! RETTE IHN INNERHALB VON " +
+                "PARTNER DOWN! SAVE THEM WITHIN " +
                     std::to_string(downedSecs) + "s!",
                 5.0f);
         }
@@ -1979,7 +1979,7 @@ void GameSession::updateCoopHost(float dt,
                 -1,
                 localPlayer().position(),
                 0u,
-                deathCause_.empty() ? "BEIDE AGENTEN AUSGEFALLEN" : deathCause_
+                deathCause_.empty() ? "BOTH OPERATIVES LOST" : deathCause_
             });
         }
         return;

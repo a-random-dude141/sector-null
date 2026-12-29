@@ -438,23 +438,23 @@ int main(int argc, char** argv) {
         } else {
             horror::DedicatedServer server;
             if (!server.init(config)) {
-                LOG_ERROR("SERVER", "DedicatedServer::init fehlgeschlagen.");
+                LOG_ERROR("SERVER", "DedicatedServer::init failed.");
                 horror::Logger::shutdown();
                 return 1;
             }
             exitCode = server.run();
         }
     } catch (const std::exception& ex) {
-        LOG_FATAL("SERVER", "Unbehandelte Exception: " << ex.what());
+        LOG_FATAL("SERVER", "Unhandled exception: " << ex.what());
         horror::Logger::shutdown();
         return 1;
     } catch (...) {
-        LOG_FATAL("SERVER", "Unbehandelte unbekannte Exception.");
+        LOG_FATAL("SERVER", "Unhandled unknown exception.");
         horror::Logger::shutdown();
         return 1;
     }
 
-    LOG_INFO("SERVER", "Server beendet (exitCode=" << exitCode << ").");
+    LOG_INFO("SERVER", "Server exited (exitCode=" << exitCode << ").");
     horror::Logger::shutdown();
     return exitCode;
 }

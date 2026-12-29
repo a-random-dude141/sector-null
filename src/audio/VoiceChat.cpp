@@ -488,17 +488,17 @@ bool VoiceChat::init(unsigned int reverbAuxSlot) {
     if (impl_->captureDevice != nullptr) {
         alcCaptureStart(impl_->captureDevice);
         if (alcGetError(impl_->captureDevice) != ALC_NO_ERROR) {
-            LOG_WARN("VOICE", "Mikrofon-Aufnahme konnte nicht gestartet werden (OpenAL Error).");
+            LOG_WARN("VOICE", "Failed to start microphone capture (OpenAL error).");
             alcCaptureCloseDevice(impl_->captureDevice);
             impl_->captureDevice = nullptr;
             impl_->micAvailable = false;
         } else {
             const ALCchar* micName = alcGetString(impl_->captureDevice, ALC_CAPTURE_DEVICE_SPECIFIER);
-            LOG_INFO("VOICE", "Mikrofon aktiv: " << (micName != nullptr ? micName : "(default)"));
+            LOG_INFO("VOICE", "Microphone active: " << (micName != nullptr ? micName : "(default)"));
             impl_->micAvailable = true;
         }
     } else {
-        LOG_WARN("VOICE", "Kein Mikrofon gefunden – Voice-Empfang aktiv, Senden deaktiviert.");
+        LOG_WARN("VOICE", "No microphone found - voice playback active, transmit disabled.");
         impl_->micAvailable = false;
     }
 

@@ -56,7 +56,7 @@ TEST(InputBindings, DuplicatesResetToDefaults) {
 
 TEST(InputBindings, PromptTokenSubstitution) {
     const auto name = [](InputAction a) { return std::string(a == InputAction::Interact ? "A" : "Z"); };
-    EXPECT_EQ(substitutePromptTokens("[E] TÜR [R] [F3] [", name), "[A] TÜR [R] [F3] [");
+    EXPECT_EQ(substitutePromptTokens("[E] DOOR [R] [F3] [", name), "[A] DOOR [R] [F3] [");
     EXPECT_EQ(substitutePromptTokens("[X] [T]", name), "[Z] [Z]");
 }
 

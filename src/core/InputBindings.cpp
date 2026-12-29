@@ -18,20 +18,20 @@ struct ActionInfo {
 };
 
 constexpr ActionInfo kActions[kInputActionCount] = {
-    {"forward",    "VORWÄRTS",       0,   26,  kKeyNone, kKeyNone, kPadDpadUp},        // W
-    {"back",       "RÜCKWÄRTS",      0,   22,  kKeyNone, kKeyNone, kPadDpadDown},      // S
-    {"left",       "LINKS",          0,   4,   kKeyNone, kKeyNone, kPadDpadLeft},      // A
-    {"right",      "RECHTS",         0,   7,   kKeyNone, kKeyNone, kPadDpadRight},     // D
-    {"sprint",     "SPRINTEN",       0,   225, 229,      kKeyNone, kPadLeftTrigger},   // LShift, RShift
-    {"crouch",     "SCHLEICHEN",     0,   224, 228,      6, kPadEast},          // LCtrl, RCtrl, C
-    {"interact",   "INTERAGIEREN",   'E', 8,   kKeyNone, kKeyNone, kPadSouth},         // E
-    {"flashlight", "TASCHENLAMPE",   'F', 9,   kKeyNone, kKeyNone, kPadNorth},         // F
-    {"glowstick",  "KNICKLICHT",     'G', 10,  kKeyNone, kKeyNone, kPadWest},          // G
-    {"radio_ping", "FUNK-PING",      'Q', 20,  kKeyNone, kKeyNone, kPadRightShoulder}, // Q
+    {"forward",    "FORWARD",        0,   26,  kKeyNone, kKeyNone, kPadDpadUp},        // W
+    {"back",       "BACKWARD",       0,   22,  kKeyNone, kKeyNone, kPadDpadDown},      // S
+    {"left",       "LEFT",           0,   4,   kKeyNone, kKeyNone, kPadDpadLeft},      // A
+    {"right",      "RIGHT",          0,   7,   kKeyNone, kKeyNone, kPadDpadRight},     // D
+    {"sprint",     "SPRINT",         0,   225, 229,      kKeyNone, kPadLeftTrigger},   // LShift, RShift
+    {"crouch",     "CROUCH",         0,   224, 228,      6, kPadEast},                 // LCtrl, RCtrl, C
+    {"interact",   "INTERACT",       'E', 8,   kKeyNone, kKeyNone, kPadSouth},         // E
+    {"flashlight", "FLASHLIGHT",     'F', 9,   kKeyNone, kKeyNone, kPadNorth},         // F
+    {"glowstick",  "GLOWSTICK",      'G', 10,  kKeyNone, kKeyNone, kPadWest},          // G
+    {"radio_ping", "RADIO PING",     'Q', 20,  kKeyNone, kKeyNone, kPadRightShoulder}, // Q
     {"walkie",     "WALKIE-TALKIE",  'V', 25,  kKeyNone, kKeyNone, kPadLeftShoulder},  // V
-    {"mic_mute",   "MIKRO STUMM",    'M', 16,  kKeyNone, kKeyNone, kPadBack},          // M
-    {"decoy",      "KÖDER",          'X', 27,  kKeyNone, kKeyNone, kPadRightStick},    // X
-    {"flashbang",  "BLENDGRANATE",   'T', 23,  kKeyNone, kKeyNone, kPadRightTrigger},  // T
+    {"mic_mute",   "MUTE MIC",       'M', 16,  kKeyNone, kKeyNone, kPadBack},          // M
+    {"decoy",      "NOISE DECOY",    'X', 27,  kKeyNone, kKeyNone, kPadRightStick},    // X
+    {"flashbang",  "FLASHBANG",      'T', 23,  kKeyNone, kKeyNone, kPadRightTrigger},  // T
 };
 
 bool isReservedKey(int scancode) noexcept {

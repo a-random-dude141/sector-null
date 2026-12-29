@@ -170,7 +170,7 @@ TEST(WatcherTest, JumpscareAndDeathText) {
         f.run(kDt);
     }
     EXPECT_EQ(f.session.state(), GameState::Jumpscare);
-    EXPECT_NE(f.session.deathCause().find("STARRER"), std::string::npos);
+    EXPECT_NE(f.session.deathCause().find("WATCHER"), std::string::npos);
     f.run(2.0f);
     EXPECT_EQ(f.session.state(), GameState::Dead);
 }

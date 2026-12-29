@@ -63,7 +63,7 @@ TEST(DifficultyModesTest, MetadataAndSprintAlwaysOutrunsMaxEscalatedMonstersOnEa
     EXPECT_EQ(clampChallengeMode(3u), ChallengeMode::Normal);
     EXPECT_EQ(clampChallengeMode(255u), ChallengeMode::Normal);
 
-    EXPECT_STREQ(challengeModeName(ChallengeMode::Easy), "LEICHT");
+    EXPECT_STREQ(challengeModeName(ChallengeMode::Easy), "EASY");
     EXPECT_STREQ(challengeModeName(ChallengeMode::Normal), "NORMAL");
     EXPECT_STREQ(challengeModeName(ChallengeMode::Nightmare), "NIGHTMARE");
     EXPECT_GT(std::string(challengeModeSummary(ChallengeMode::Easy)).size(), 10u);
@@ -214,7 +214,7 @@ TEST(DifficultyModesTest, SingleplayerMultiHitAdrenalineStunAndSafeHeal) {
         EXPECT_GT(session.player().hitGraceTimer(), 3.0f);
         EXPECT_GT(session.player().damageFlashTimer(), 0.7f);
         EXPECT_GT(m.stunTimer, 2.2f);
-        EXPECT_NE(session.statusBanner().find("VERLETZT"), std::string::npos);
+        EXPECT_NE(session.statusBanner().find("INJURED"), std::string::npos);
 
         // During grace/stun window, standing right next to monster must NOT deal a second hit
         for (int i = 0; i < 20; ++i) {
@@ -378,7 +378,7 @@ TEST(DifficultyModesTest, CoopDownedReviveSoloOverrideAndSectorHint) {
             EXPECT_NE(banner.find(secLbl), std::string::npos)
                 << "Expected sector hint '" << secLbl << "' in banner: " << banner;
         } else {
-            EXPECT_EQ(banner.find("SEKTOR"), std::string::npos)
+            EXPECT_EQ(banner.find("SECTOR"), std::string::npos)
                 << "Nightmare must NOT show sector hint in banner: " << banner;
         }
 

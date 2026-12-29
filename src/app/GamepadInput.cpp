@@ -14,7 +14,7 @@ GamepadInput::Event GamepadInput::handleEvent(const SDL_Event& event) {
         }
     } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
         if (pad_ != nullptr && event.gdevice.which == id_) {
-            LOG_INFO("INPUT", "Gamepad getrennt.");
+            LOG_INFO("INPUT", "Gamepad disconnected.");
             close();
             out.type = EventType::ActiveRemoved;
             int count = 0;
@@ -78,12 +78,12 @@ void GamepadInput::releaseAll() noexcept {
 void GamepadInput::open(SDL_JoystickID id) {
     pad_ = SDL_OpenGamepad(id);
     if (pad_ == nullptr) {
-        LOG_WARN("INPUT", "Gamepad konnte nicht geöffnet werden: " << SDL_GetError());
+        LOG_WARN("INPUT", "Failed to open gamepad: " << SDL_GetError());
         return;
     }
     id_ = id;
     const char* name = SDL_GetGamepadName(pad_);
-    LOG_INFO("INPUT", "Gamepad verbunden: " << (name != nullptr ? name : "(unbekannt)"));
+    LOG_INFO("INPUT", "Gamepad connected: " << (name != nullptr ? name : "(unknown)"));
 }
 
 void GamepadInput::close() noexcept {

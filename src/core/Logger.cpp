@@ -95,8 +95,8 @@ void writeIntBoth(int val) noexcept {
 
 const char* signalName(int sig) noexcept {
     switch (sig) {
-        case SIGSEGV: return "SIGSEGV (Segmentation Fault / Speicherzugriffsfehler)";
-        case SIGABRT: return "SIGABRT (Abort / Programmabbruch)";
+        case SIGSEGV: return "SIGSEGV (Segmentation Fault)";
+        case SIGABRT: return "SIGABRT (Abort)";
         case SIGBUS:  return "SIGBUS (Bus Error)";
         case SIGFPE:  return "SIGFPE (Floating-Point / Division-by-Zero Exception)";
         case SIGILL:  return "SIGILL (Illegal Instruction)";
@@ -125,7 +125,7 @@ void crashSignalHandler(int sig, siginfo_t* info, void* /*ucontext*/) noexcept {
     }
 
     writeCstrBoth("\n================================================================\n");
-    writeCstrBoth("[FATAL][CRASH] UNERWARTETER ABSTURZ ERKANNT!\n");
+    writeCstrBoth("[FATAL][CRASH] UNEXPECTED CRASH DETECTED!\n");
     writeCstrBoth("Signal:     ");
     writeCstrBoth(signalName(sig));
     writeCstrBoth(" [");
@@ -140,16 +140,16 @@ void crashSignalHandler(int sig, siginfo_t* info, void* /*ucontext*/) noexcept {
         writeCstrBoth(")\n");
     }
 
-    writeCstrBoth("Letzte Phase: ");
+    writeCstrBoth("Last Phase: ");
     const char* bc = g_breadcrumbPtr.load(std::memory_order_acquire);
     writeCstrBoth(bc != nullptr ? bc : "unknown");
     writeCstrBoth("\n");
 
     dumpBacktraceBoth();
 
-    writeCstrBoth("Crash-Log gespeichert in: ");
+    writeCstrBoth("Crash log saved to: ");
     writeCstrBoth(g_logPathCstr);
-    writeCstrBoth("\nBitte diese Ausgabe oder die Log-Datei zum Debuggen teilen!\n");
+    writeCstrBoth("\nPlease share this output or the log file for debugging!\n");
     writeCstrBoth("================================================================\n");
 
     const int fd = g_logFd.load(std::memory_order_relaxed);
@@ -172,7 +172,7 @@ void terminateHandler() noexcept {
     }
 
     writeCstrBoth("\n================================================================\n");
-    writeCstrBoth("[FATAL][EXCEPTION] UNBEHANDELTE C++ EXCEPTION (std::terminate)!\n");
+    writeCstrBoth("[FATAL][EXCEPTION] UNHANDLED C++ EXCEPTION (std::terminate)!\n");
 
     try {
         const std::exception_ptr ex = std::current_exception();
@@ -184,17 +184,17 @@ void terminateHandler() noexcept {
         writeCstrBoth(e.what() != nullptr ? e.what() : "(null)");
         writeCstrBoth("\n");
     } catch (...) {
-        writeCstrBoth("what(): (unbekannter Exception-Typ)\n");
+        writeCstrBoth("what(): (unknown exception type)\n");
     }
 
-    writeCstrBoth("Letzte Phase: ");
+    writeCstrBoth("Last Phase: ");
     const char* bc = g_breadcrumbPtr.load(std::memory_order_acquire);
     writeCstrBoth(bc != nullptr ? bc : "unknown");
     writeCstrBoth("\n");
 
     dumpBacktraceBoth();
 
-    writeCstrBoth("Crash-Log gespeichert in: ");
+    writeCstrBoth("Crash log saved to: ");
     writeCstrBoth(g_logPathCstr);
     writeCstrBoth("\n================================================================\n");
 
@@ -269,7 +269,7 @@ void Logger::init(const std::string& appTag, bool verbose, const std::string& cu
         std::snprintf(g_logPathCstr, sizeof(g_logPathCstr), "%s", chosenPath.c_str());
     } else {
         g_logPath.clear();
-        std::snprintf(g_logPathCstr, sizeof(g_logPathCstr), "(konnte nicht geoeffnet werden - nur stderr)");
+        std::snprintf(g_logPathCstr, sizeof(g_logPathCstr), "(failed to open - stderr only)");
     }
 
     std::time_t wall = std::time(nullptr);
@@ -280,10 +280,10 @@ void Logger::init(const std::string& appTag, bool verbose, const std::string& cu
 
     std::ostringstream hdr;
     hdr << "================================================================\n"
-        << "SECTOR NULL (" << safeTag << ") gestartet: " << wallStr
+        << "SECTOR NULL (" << safeTag << ") started: " << wallStr
         << " | PID=" << ::getpid()
-        << " | Verbose=" << (g_verbose.load(std::memory_order_relaxed) ? "AN" : "AUS") << "\n"
-        << "Log-Datei: " << g_logPathCstr << "\n";
+        << " | Verbose=" << (g_verbose.load(std::memory_order_relaxed) ? "ON" : "OFF") << "\n"
+        << "Log file: " << g_logPathCstr << "\n";
     const char* disp = std::getenv("DISPLAY");
     const char* wayland = std::getenv("WAYLAND_DISPLAY");
     const char* xdg = std::getenv("XDG_SESSION_TYPE");

@@ -74,20 +74,20 @@ bool parseU64Arg(const std::string& raw, uint64_t& outVal) {
 void printUsage(const char* progName) {
     std::cout
         << "SECTOR NULL // Survival-Horror (C++20 / OpenGL 3.3 Core / SDL3 / Dedicated-Server Co-op)\n"
-        << "Verwendung: " << progName << " [Optionen]\n"
-        << "Optionen:\n"
-        << "  --seed <uint64>                    Voreingestellter Labyrinth-Seed\n"
-        << "  --difficulty <small|medium|large>  Voreingestellte Kartengröße\n"
-        << "  --mode <easy|normal|nightmare>     Schwierigkeitsmodus (Standard: normal)\n"
-        << "  --join <ip[:port]>                 Verbindet direkt mit einem Dedicated Co-op-Server\n"
-        << "  --smoke-test                       Startet Singleplayer Render-/Simulations-Smoke-Test\n"
-        << "  --coop-smoke-test                  Startet Dedicated-Server Co-op UDP-Loopback & Render-Smoke-Test\n"
-        << "  --capture-dir <pfad>               Speichert BMP-Screenshots im Smoke-Test\n"
-        << "  --verbose, -v                      Ausführliche Debug-Meldungen im Terminal & Log\n"
-        << "  --log-file <pfad>                  Eigener Pfad für die Log-Datei (Standard: sector_null_client.log)\n"
-        << "  --help, -h                         Diese Hilfe anzeigen\n\n"
-        << "Hinweis: Der Dedicated Co-op-Server läuft als eigenes Programm:\n"
-        << "  ./sector-null-server --port 7777   (bzw. ./build/ki_horror_server --port 7777)\n";
+        << "Usage: " << progName << " [options]\n"
+        << "Options:\n"
+        << "  --seed <uint64>                    Preset maze seed\n"
+        << "  --difficulty <small|medium|large>  Preset map size\n"
+        << "  --mode <easy|normal|nightmare>     Challenge mode (default: normal)\n"
+        << "  --join <ip[:port]>                 Connect directly to a dedicated co-op server\n"
+        << "  --smoke-test                       Run singleplayer render/simulation smoke test\n"
+        << "  --coop-smoke-test                  Run dedicated-server co-op UDP loopback & render smoke test\n"
+        << "  --capture-dir <path>               Save BMP screenshots during smoke test\n"
+        << "  --verbose, -v                      Enable verbose debug logging to terminal & log file\n"
+        << "  --log-file <path>                  Custom log file path (default: sector_null_client.log)\n"
+        << "  --help, -h                         Show this help message\n\n"
+        << "Note: The dedicated co-op server runs as a separate executable:\n"
+        << "  ./sector-null-server --port 7777   (or ./build/ki_horror_server --port 7777)\n";
 }
 
 } // namespace
@@ -110,7 +110,7 @@ int main(int argc, char* argv[]) {
         }
         if (arg == "--log-file") {
             if (i + 1 >= argc) {
-                std::cerr << "[CLI] Fehlender Pfad für --log-file.\n";
+                std::cerr << "[CLI] Missing path for --log-file.\n";
                 return 1;
             }
             logFilePath = argv[++i];
@@ -126,7 +126,7 @@ int main(int argc, char* argv[]) {
         }
         if (arg == "--join") {
             if (i + 1 >= argc || argv[i + 1][0] == '-') {
-                std::cerr << "[CLI] Fehlende Adresse für --join (z. B. 127.0.0.1:7777).\n";
+                std::cerr << "[CLI] Missing address for --join (e.g. 127.0.0.1:7777).\n";
                 return 1;
             }
             config.autoJoin = true;
@@ -136,7 +136,7 @@ int main(int argc, char* argv[]) {
         }
         if (arg == "--seed") {
             if (i + 1 >= argc || !parseU64Arg(argv[i + 1], config.initialSeed)) {
-                std::cerr << "[CLI] Ungültiger Wert für --seed.\n";
+                std::cerr << "[CLI] Invalid value for --seed.\n";
                 return 1;
             }
             config.hasCustomSeed = true;
@@ -145,7 +145,7 @@ int main(int argc, char* argv[]) {
         }
         if (arg == "--difficulty") {
             if (i + 1 >= argc || !parseDifficultyArg(argv[i + 1], config.initialDifficulty)) {
-                std::cerr << "[CLI] Ungültiger Wert für --difficulty (erwartet: small|medium|large).\n";
+                std::cerr << "[CLI] Invalid value for --difficulty (expected: small|medium|large).\n";
                 return 1;
             }
             config.hasCustomDifficulty = true;
@@ -154,7 +154,7 @@ int main(int argc, char* argv[]) {
         }
         if (arg == "--mode") {
             if (i + 1 >= argc || !parseChallengeModeArg(argv[i + 1], config.initialChallengeMode)) {
-                std::cerr << "[CLI] Ungültiger Wert für --mode (erwartet: easy|normal|nightmare).\n";
+                std::cerr << "[CLI] Invalid value for --mode (expected: easy|normal|nightmare).\n";
                 return 1;
             }
             config.hasCustomChallengeMode = true;
@@ -163,7 +163,7 @@ int main(int argc, char* argv[]) {
         }
         if (arg == "--capture-dir") {
             if (i + 1 >= argc) {
-                std::cerr << "[CLI] Fehlender Pfad für --capture-dir.\n";
+                std::cerr << "[CLI] Missing path for --capture-dir.\n";
                 return 1;
             }
             config.captureDir = argv[i + 1];
@@ -171,7 +171,7 @@ int main(int argc, char* argv[]) {
             continue;
         }
 
-        std::cerr << "[CLI] Unbekannte Option: " << arg << '\n';
+        std::cerr << "[CLI] Unknown option: " << arg << '\n';
         printUsage(argv[0]);
         return 1;
     }
@@ -184,7 +184,7 @@ int main(int argc, char* argv[]) {
     try {
         horror::Application app;
         if (!app.init(config)) {
-            LOG_ERROR("APP", "Application::init fehlgeschlagen – beende mit Code 1.");
+            LOG_ERROR("APP", "Application::init failed - exiting with code 1.");
             horror::Logger::shutdown();
             return 1;
         }
@@ -198,16 +198,16 @@ int main(int argc, char* argv[]) {
         }
         app.shutdown();
     } catch (const std::exception& ex) {
-        LOG_FATAL("MAIN", "Unbehandelte Exception: " << ex.what());
+        LOG_FATAL("MAIN", "Unhandled exception: " << ex.what());
         horror::Logger::shutdown();
         return 1;
     } catch (...) {
-        LOG_FATAL("MAIN", "Unbehandelte unbekannte Exception.");
+        LOG_FATAL("MAIN", "Unhandled unknown exception.");
         horror::Logger::shutdown();
         return 1;
     }
 
-    LOG_INFO("MAIN", "Sauber beendet (exitCode=" << exitCode << ").");
+    LOG_INFO("MAIN", "Exited cleanly (exitCode=" << exitCode << ").");
     horror::Logger::shutdown();
     return exitCode;
 }

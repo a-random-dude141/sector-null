@@ -41,11 +41,11 @@ enum class Difficulty : uint8_t {
 
 inline constexpr const char* difficultyName(Difficulty difficulty) noexcept {
     switch (difficulty) {
-        case Difficulty::Small:  return "KLEIN";
-        case Difficulty::Medium: return "MITTEL";
-        case Difficulty::Large:  return "GROSS";
+        case Difficulty::Small:  return "SMALL";
+        case Difficulty::Medium: return "MEDIUM";
+        case Difficulty::Large:  return "LARGE";
     }
-    return "MITTEL";
+    return "MEDIUM";
 }
 
 struct DifficultyConfig {
@@ -213,7 +213,7 @@ inline constexpr ChallengeMode clampChallengeMode(uint8_t raw) noexcept {
 
 inline constexpr const char* challengeModeName(ChallengeMode mode) noexcept {
     switch (mode) {
-        case ChallengeMode::Easy:      return "LEICHT";
+        case ChallengeMode::Easy:      return "EASY";
         case ChallengeMode::Normal:    return "NORMAL";
         case ChallengeMode::Nightmare: return "NIGHTMARE";
     }
@@ -222,11 +222,11 @@ inline constexpr const char* challengeModeName(ChallengeMode mode) noexcept {
 
 inline constexpr const char* challengeModeSummary(ChallengeMode mode) noexcept {
     switch (mode) {
-        case ChallengeMode::Easy:      return "3 TREFFER | LANGSAMES TEMPO | LANGE BATTERIE";
-        case ChallengeMode::Normal:    return "2 TREFFER | FAIRE JAGD | STANDARD";
-        case ChallengeMode::Nightmare: return "1-HIT-TOD | BRUTALES TEMPO | ORIGINAL";
+        case ChallengeMode::Easy:      return "3 HITS | SLOWER HUNTERS | LONG BATTERY";
+        case ChallengeMode::Normal:    return "2 HITS | FAIR HUNT | STANDARD";
+        case ChallengeMode::Nightmare: return "1-HIT DEATH | BRUTAL PACE | ORIGINAL";
     }
-    return "2 TREFFER | FAIRE JAGD | STANDARD";
+    return "2 HITS | FAIR HUNT | STANDARD";
 }
 
 struct BalanceProfile {
@@ -529,12 +529,12 @@ inline constexpr const char* sectorName(SectorId sector) noexcept {
 
 inline constexpr const char* sectorLabel(SectorId sector) noexcept {
     switch (sector) {
-        case SectorId::SectorA: return "SEKTOR A";
-        case SectorId::SectorB: return "SEKTOR B";
-        case SectorId::SectorC: return "SEKTOR C";
-        case SectorId::SectorD: return "SEKTOR D";
+        case SectorId::SectorA: return "SECTOR A";
+        case SectorId::SectorB: return "SECTOR B";
+        case SectorId::SectorC: return "SECTOR C";
+        case SectorId::SectorD: return "SECTOR D";
     }
-    return "SEKTOR A";
+    return "SECTOR A";
 }
 
 inline glm::vec3 sectorAccentColor(SectorId sector) noexcept {
@@ -610,7 +610,7 @@ enum class MonsterType : uint8_t {
     Sentinel = 0,
     Listener = 1,
     Mimic = 2,
-    Watcher = 3 // UNIT-13 "STARRER": moves only while unobserved
+    Watcher = 3 // UNIT-13 "WATCHER": moves only while unobserved
 };
 
 inline constexpr const char* monsterDisplayName(MonsterType type) noexcept {
@@ -709,61 +709,61 @@ inline constexpr std::size_t LORE_CLUE_CATALOG_COUNT = 14u;
 
 inline constexpr std::array<LoreClueEntry, LORE_CLUE_CATALOG_COUNT> LORE_CLUE_CATALOG = {{
     {0, LorePropType::BrokenTerminal, SectorId::SectorA, false, false,
-     "[E] DEFEKTES TERMINAL",
-     "LOG #0419: STIMME PASST. PULS NICHT.",
-     "[SEKTOR 0 GELÖSCHT // BACKUP AKTIV]"},
+     "[E] BROKEN TERMINAL",
+     "LOG #0419: VOICE MATCHES. PULSE DOES NOT.",
+     "[SECTOR 0 PURGED // BACKUP ACTIVE]"},
     {1, LorePropType::IdBadge, SectorId::SectorA, false, false,
-     "[E] AUSWEIS PRÜFEN",
-     "AUSWEIS: OPERATIVE-02 // AUSGESTELLT: HEUTE",
-     "RÜCKSEITE: FOTO ZERKRATZT. SPIND: 04"},
+     "[E] INSPECT ID BADGE",
+     "ID: OPERATIVE-02 // ISSUED: TODAY",
+     "BACK: PHOTO SCRATCHED OUT. LOCKER: 04"},
     {2, LorePropType::CassetteTape, SectorId::SectorA, false, false,
-     "[E] ALTE KASSETTE",
-     "BAND CAM-04 [ÜBERSPIELT 17x]: \"...NOCHMAL?\"",
-     "\"[RAUSCHEN] ...DIE SCHLEUSE FÜHRT RUNTER.\""},
+     "[E] OLD CASSETTE",
+     "TAPE CAM-04 [OVERWRITTEN 17x]: \"...AGAIN?\"",
+     "\"[STATIC] ...THE AIRLOCK GOES DOWN.\""},
     {3, LorePropType::BrokenTerminal, SectorId::SectorB, false, false,
-     "[E] DEFEKTES TERMINAL",
-     "KERN-ZÄHLER: 4/4 -> SEKTOR-NEUSTART OK",
-     "WARNUNG: EINHEITEN BLEIBEN IM LABYRINTH."},
+     "[E] BROKEN TERMINAL",
+     "CORE COUNT: 4/4 -> SECTOR RESTART OK",
+     "WARNING: UNITS REMAIN INSIDE THE MAZE."},
     {4, LorePropType::LockerScratch, SectorId::SectorB, false, false,
-     "[E] KRATZSPUREN",
-     "ZÄHL DIE KNICKLICHTER. ICH HATTE NUR 8.",
-     "WER HAT DIE ANDEREN GEWORFEN?"},
+     "[E] SCRATCH MARKS",
+     "COUNT THE GLOWSTICKS. I ONLY HAD 8.",
+     "WHO THREW THE REST?"},
     {5, LorePropType::IdBadge, SectorId::SectorB, false, false,
-     "[E] AUSWEIS PRÜFEN",
-     "WARTUNG BKR-NULL // SCHICHT 09-B",
-     "NOTIZ: \"AUFZUG SEIT 1996 ZUGESCHWEISST.\""},
+     "[E] INSPECT ID BADGE",
+     "MAINTENANCE BKR-NULL // SHIFT 09-B",
+     "NOTE: \"ELEVATOR WELDED SHUT SINCE 1996.\""},
     {6, LorePropType::BrokenTerminal, SectorId::SectorC, false, false,
-     "[E] DEFEKTES TERMINAL",
-     "UNIT-01 OPTIK-LOG: ZIEL TRÄGT LAMPE.",
-     "STATUS: KEINE FREIGABE // AUFNAHME LÄUFT"},
+     "[E] BROKEN TERMINAL",
+     "UNIT-01 OPTIC LOG: TARGET CARRIES LIGHT.",
+     "STATUS: NO CLEARANCE // RECORDING ACTIVE"},
     {7, LorePropType::CassetteTape, SectorId::SectorC, false, false,
-     "[E] ALTE KASSETTE",
-     "TONBAND 04: \"...LICHT AUS. ES BRENNT NOCH.\"",
-     "[SCHNELLES KLICKEN] \"HÖRST DU MICH?\""},
+     "[E] OLD CASSETTE",
+     "TAPE 04: \"...LIGHT OUT. IT STILL BURNS.\"",
+     "[RAPID CLICKING] \"CAN YOU HEAR ME?\""},
     {8, LorePropType::LockerScratch, SectorId::SectorC, false, false,
-     "[E] KRATZSPUREN",
-     "ATME NICHT. ES STEHT VOR SPIND 04.",
-     "ALLE SPINDE SIND 04."},
+     "[E] SCRATCH MARKS",
+     "DO NOT BREATHE. IT IS OUTSIDE LOCKER 04.",
+     "EVERY LOCKER IS 04."},
     {9, LorePropType::CassetteTape, SectorId::SectorD, false, false,
-     "[E] ALTE KASSETTE",
-     "ARCHIV-BAND: 01 WÄCHTER. 04 BLIND. 09 ???",
-     "WO SIND 02 BIS 08? [BAND GERISSEN]"},
+     "[E] OLD CASSETTE",
+     "ARCHIVE TAPE: 01 WATCH. 04 BLIND. 09 ???",
+     "WHERE ARE 02 TO 08? [TAPE SNAPPED]"},
     {10, LorePropType::IdBadge, SectorId::SectorD, false, false,
-     "[E] AUSWEIS PRÜFEN",
-     "DR. K. VOGEL // SEKTOR D // FREIGABE: --",
-     "STEMPEL: [UMKLASSIFIZIERT -> SUBJEKT]"},
+     "[E] INSPECT ID BADGE",
+     "DR. K. VOGEL // SECTOR D // CLEARANCE: --",
+     "STAMPED: [RECLASSIFIED -> SUBJECT]"},
     {11, LorePropType::BrokenTerminal, SectorId::SectorD, false, true,
-     "[E] DEFEKTES TERMINAL",
-     "TEST 09: ES HAT MEINEN NAMEN GESAGT.",
-     "ABER ICH HABE IHN HIER NIE GENANNT."},
+     "[E] BROKEN TERMINAL",
+     "TEST 09: IT SPOKE MY NAME.",
+     "BUT I NEVER SAID IT DOWN HERE."},
     {12, LorePropType::CassetteTape, SectorId::SectorA, true, true,
-     "[E] ALTE KASSETTE",
-     "FUNK-MITSCHNITT: \"BIN IN SEC-B, KOMM HER!\"",
-     "ZEITSTEMPEL: 4 MIN NACH SEINEM PULSVERLUST."},
+     "[E] OLD CASSETTE",
+     "RADIO LOG: \"IN SEC-B, COME HERE!\"",
+     "TIMESTAMP: 4 MIN AFTER HIS PULSE STOPPED."},
     {13, LorePropType::LockerScratch, SectorId::SectorA, true, true,
-     "[E] KRATZSPUREN",
-     "WIR WAREN BEIDE AN DER KONSOLE.",
-     "ABER SEINE LAMPE WAR AUS."}
+     "[E] SCRATCH MARKS",
+     "WE WERE BOTH AT THE CONSOLE.",
+     "BUT HIS FLASHLIGHT WAS OFF."}
 }};
 
 inline constexpr const LoreClueEntry& getLoreClueEntry(uint8_t clueIndex) noexcept {

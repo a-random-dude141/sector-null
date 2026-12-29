@@ -265,7 +265,7 @@ private:
     bool lastIsCoop_ = false;
     bool lastInCoopLobby_ = false;
     bool lastConnectedServerLobby_ = false;
-    int selectedIndex_ = 3; // Default to "RUN STARTEN" on SP Title screen
+    int selectedIndex_ = 3; // Default to "START RUN" on SP Title screen
     float uiClock_ = 0.0f;
 
     Difficulty titleDifficulty_ = Difficulty::Medium;

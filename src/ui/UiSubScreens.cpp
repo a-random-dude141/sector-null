@@ -1,4 +1,4 @@
-// Controls ("STEUERUNG") and statistics ("STATISTIK") sub-screens of UiOverlay.
+// Controls ("CONTROLS") and statistics ("STATISTICS") sub-screens of UiOverlay.
 
 #include "ui/UiOverlay.hpp"
 
@@ -232,11 +232,11 @@ void UiOverlay::renderControlsScreen(const GameSettings& settings, int viewportW
 
     batch_.drawRect(0.0f, 0.0f, w, h, glm::vec4(0.01f, 0.015f, 0.02f, 0.70f));
     drawPanel((w - panelW) * 0.5f, panelY, panelW, panelH, kPanelBg, kPanelBorder, 2.0f * s);
-    batch_.drawTextCentered(w * 0.5f, panelY + 16.0f * s, 2.4f * s, "STEUERUNG", kColWhite);
+    batch_.drawTextCentered(w * 0.5f, panelY + 16.0f * s, 2.4f * s, "CONTROLS", kColWhite);
     batch_.drawTextCentered(w * 0.5f, panelY + 54.0f * s, 1.16f * s,
                             captureAction_ >= 0
-                                ? "TASTE ODER GAMEPAD-KNOPF DRÜCKEN | ESC / START ABBRECHEN"
-                                : "TASTE | GAMEPAD   -   ESC PAUSE UND F3 DEBUG SIND FEST",
+                                ? "PRESS KEY OR GAMEPAD BUTTON | ESC / START TO CANCEL"
+                                : "KEY | GAMEPAD   -   ESC PAUSE AND F3 DEBUG ARE FIXED",
                             captureAction_ >= 0 ? kColAmber : kColMuted);
 
     const float scale = 1.30f * s;
@@ -254,7 +254,7 @@ void UiOverlay::renderControlsScreen(const GameSettings& settings, int viewportW
                            sel ? kColWhite : kColMuted);
             std::string value;
             if (captureAction_ == mw.index) {
-                value = "TASTE DRÜCKEN...";
+                value = "PRESS A KEY...";
             } else {
                 value = keyDisplayName(settings.bindings.key(a, 0));
                 for (int slot = 1; slot < kKeySlots; ++slot) {
@@ -267,7 +267,7 @@ void UiOverlay::renderControlsScreen(const GameSettings& settings, int viewportW
             drawFittedText(b.x + b.w * 0.43f, textY, scale, b.w * 0.57f - pad, value,
                            captureAction_ == mw.index ? kColAmber : kColWhite);
         } else if (mw.index == kItemSensitivity) {
-            drawFittedText(b.x + pad, textY, scale, b.w * 0.58f, "GAMEPAD-EMPFINDLICHKEIT",
+            drawFittedText(b.x + pad, textY, scale, b.w * 0.58f, "GAMEPAD SENSITIVITY",
                            sel ? kColWhite : kColMuted);
             batch_.drawTextCentered(mw.leftControl.x + mw.leftControl.w * 0.5f, textY, scale, "◄", kColCyan);
             batch_.drawTextCentered(mw.rightControl.x + mw.rightControl.w * 0.5f, textY, scale, "►", kColCyan);
@@ -276,8 +276,8 @@ void UiOverlay::renderControlsScreen(const GameSettings& settings, int viewportW
                                     textY, scale, std::to_string(pct) + "%", kColAmber);
         } else {
             const std::string text = mw.index == kItemInvertY
-                ? std::string("Y-ACHSE INVERTIEREN: ") + (settings.invertY ? "AN" : "AUS")
-                : (mw.index == kItemReset ? "STANDARD WIEDERHERSTELLEN" : "ZURÜCK");
+                ? std::string("INVERT Y-AXIS: ") + (settings.invertY ? "ON" : "OFF")
+                : (mw.index == kItemReset ? "RESET TO DEFAULTS" : "BACK");
             batch_.drawTextCentered(b.x + b.w * 0.5f, textY, scale, text, sel ? kColAmber : kColWhite);
         }
     }
@@ -294,23 +294,23 @@ void UiOverlay::renderStatsScreen(int viewportW, int viewportH) {
 
     batch_.drawRect(0.0f, 0.0f, w, h, glm::vec4(0.01f, 0.015f, 0.02f, 0.70f));
     drawPanel(panelX, panelY, panelW, panelH, kPanelBg, kPanelBorder, 2.0f * s);
-    batch_.drawTextCentered(w * 0.5f, panelY + 16.0f * s, 2.4f * s, "STATISTIK", kColWhite);
+    batch_.drawTextCentered(w * 0.5f, panelY + 16.0f * s, 2.4f * s, "STATISTICS", kColWhite);
 
     // Column positions as fractions of the panel width: map, mode, then 4 SP and 4 co-op values
     static constexpr float kCols[10] = {0.025f, 0.135f, 0.320f, 0.390f, 0.470f, 0.540f,
                                         0.665f, 0.735f, 0.815f, 0.885f};
-    static constexpr const char* kHeads[4] = {"RUNS", "FLUCHT", "TODE", "BESTZEIT"};
+    static constexpr const char* kHeads[4] = {"RUNS", "ESCAPES", "DEATHS", "BEST"};
     const float scale = 1.20f * s;
     const auto cellText = [&](int col, float y, const std::string& text, const glm::vec4& color) {
         batch_.drawText(panelX + panelW * kCols[col], y, scale, text, color);
     };
 
     float y = panelY + 68.0f * s;
-    cellText(2, y, "EINZELSPIELER", kColCyan);
+    cellText(2, y, "SINGLEPLAYER", kColCyan);
     cellText(6, y, "CO-OP", kColAmber);
     y += 28.0f * s;
-    cellText(0, y, "KARTE", kColMuted);
-    cellText(1, y, "MODUS", kColMuted);
+    cellText(0, y, "MAP", kColMuted);
+    cellText(1, y, "MODE", kColMuted);
     for (int i = 0; i < 8; ++i) {
         cellText(2 + i, y, kHeads[i % 4], kColMuted);
     }
@@ -343,9 +343,9 @@ void UiOverlay::renderStatsScreen(int viewportW, int viewportH) {
 
     const RunRecord total = records.totals();
     batch_.drawTextCentered(w * 0.5f, y + 6.0f * s, 1.40f * s,
-                            "GESAMT: " + std::to_string(total.runs) + " RUNS  |  " +
-                                std::to_string(total.escapes) + " FLUCHTEN  |  " +
-                                std::to_string(total.deaths) + " TODE",
+                            "TOTAL: " + std::to_string(total.runs) + (total.runs == 1 ? " RUN  |  " : " RUNS  |  ") +
+                                std::to_string(total.escapes) + (total.escapes == 1 ? " ESCAPE  |  " : " ESCAPES  |  ") +
+                                std::to_string(total.deaths) + (total.deaths == 1 ? " DEATH" : " DEATHS"),
                             kColAmber);
 
     for (const auto& mw : subScreenWidgets(viewportW, viewportH)) {
@@ -353,7 +353,7 @@ void UiOverlay::renderStatsScreen(int viewportW, int viewportH) {
                   kRowSelectedBg, kRowSelectedBorder, 2.0f * s);
         batch_.drawTextCentered(mw.bounds.x + mw.bounds.w * 0.5f,
                                 mw.bounds.y + (mw.bounds.h - UiBatchRenderer::glyphHeight(1.5f * s)) * 0.5f,
-                                1.5f * s, "ZURÜCK", kColWhite);
+                                1.5f * s, "BACK", kColWhite);
     }
 }
 

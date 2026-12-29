@@ -1626,8 +1626,8 @@ TextureData makeGraffitiDontAnswer() {
 
     const Rgb paint = rgb8(178, 34, 28);
     const Rgb edge = rgb8(96, 16, 14);
-    drawGraffitiTextCentered(c, 16, 2, "NICHT", paint, edge, seed + 1u, 2, 0.25f, 0.08f, true);
-    drawGraffitiTextCentered(c, 37, 2, "ANTWORTEN", paint, edge, seed + 19u, 2, -0.15f, 0.08f, true);
+    drawGraffitiTextCentered(c, 16, 2, "DO NOT", paint, edge, seed + 1u, 2, 0.25f, 0.08f, true);
+    drawGraffitiTextCentered(c, 37, 2, "ANSWER", paint, edge, seed + 19u, 2, -0.15f, 0.08f, true);
 
     // Three jagged vertical crimson paint drips descending from letters
     const std::array<std::array<int, 3>, 3> drips = {{{38, 22, 13}, {74, 43, 14}, {101, 43, 16}}};
@@ -1675,8 +1675,8 @@ TextureData makeGraffitiTallyMarks() {
         c.drawLineCutout(x, 72, x + ((b == 1) ? 2 : -1), 87, 1, chalk, seed + static_cast<uint32_t>(200 + b), 0.10f, true);
     }
 
-    // Lower half: crooked scratched "WIEDER DA"
-    drawGraffitiTextCentered(c, 106, 2, "WIEDER DA", chalk, chalkDim, seed + 311u, 2, 0.25f, 0.10f, true);
+    // Lower half: crooked scratched "BACK AGAIN"
+    drawGraffitiTextCentered(c, 106, 2, "BACK AGAIN", chalk, chalkDim, seed + 311u, 2, 0.25f, 0.10f, true);
     return c.toTextureData();
 }
 
@@ -1702,9 +1702,9 @@ TextureData makeGraffitiNotHisVoice() {
     // Stacked 3-line panicked chalk-white scrawl
     const Rgb chalk = rgb8(216, 218, 210);
     const Rgb chalkEdge = rgb8(152, 156, 150);
-    drawGraffitiTextCentered(c, 22, 2, "NICHT", chalk, chalkEdge, seed + 29u, 2, -0.35f, 0.08f, true);
-    drawGraffitiTextCentered(c, 46, 2, "SEINE", chalk, chalkEdge, seed + 47u, 2, 0.30f, 0.08f, true);
-    drawGraffitiTextCentered(c, 70, 2, "STIMME", chalk, chalkEdge, seed + 71u, 2, -0.25f, 0.08f, true);
+    drawGraffitiTextCentered(c, 22, 2, "NOT", chalk, chalkEdge, seed + 29u, 2, -0.35f, 0.08f, true);
+    drawGraffitiTextCentered(c, 46, 2, "HIS", chalk, chalkEdge, seed + 47u, 2, 0.30f, 0.08f, true);
+    drawGraffitiTextCentered(c, 70, 2, "VOICE", chalk, chalkEdge, seed + 71u, 2, -0.25f, 0.08f, true);
 
     // Jagged broken zigzag radio wave crossed out with crimson X
     const Rgb waveCol = rgb8(168, 34, 30);
@@ -1757,9 +1757,9 @@ TextureData makeGraffitiNoExit() {
     c.drawLineCutout(18, 40, 108, 86, 2, crimson, seed + 83u, 0.08f, true);
     c.drawLineCutout(108, 40, 18, 86, 2, crimson, seed + 97u, 0.08f, true);
 
-    // Crooked crimson scrawl KEIN above and AUSGANG below
-    drawGraffitiTextCentered(c, 19, 2, "KEIN", crimson, darkRed, seed + 131u, 2, -0.30f, 0.08f, true);
-    drawGraffitiTextCentered(c, 106, 2, "AUSGANG", crimson, darkRed, seed + 157u, 2, 0.25f, 0.08f, true);
+    // Crooked crimson scrawl NO above and WAY OUT below
+    drawGraffitiTextCentered(c, 19, 2, "NO", crimson, darkRed, seed + 131u, 2, -0.30f, 0.08f, true);
+    drawGraffitiTextCentered(c, 106, 2, "WAY OUT", crimson, darkRed, seed + 157u, 2, 0.25f, 0.08f, true);
     return c.toTextureData();
 }
 
@@ -1797,9 +1797,9 @@ TextureData makeGraffitiTwoSignatures() {
     drawBoxMark(52, 14, pale, false);
     drawBoxMark(88, 16, red, true);
 
-    // Middle: "2 REIN", Bottom: "3 RAUS?"
-    drawGraffitiTextCentered(c, 64, 2, "2 REIN", pale, paleDim, seed + 61u, 1, -0.15f, 0.08f, true);
-    drawGraffitiTextCentered(c, 98, 2, "3 RAUS?", red, redDark, seed + 89u, 2, 0.30f, 0.08f, true);
+    // Middle: "2 IN", Bottom: "3 OUT?"
+    drawGraffitiTextCentered(c, 64, 2, "2 IN", pale, paleDim, seed + 61u, 1, -0.15f, 0.08f, true);
+    drawGraffitiTextCentered(c, 98, 2, "3 OUT?", red, redDark, seed + 89u, 2, 0.30f, 0.08f, true);
     return c.toTextureData();
 }
 
@@ -1812,9 +1812,9 @@ TextureData makeGraffitiCountSteps() {
     const Rgb ash = rgb8(198, 198, 188);
     const Rgb ashDim = rgb8(136, 138, 132);
 
-    // Sloping slightly right-downward: "ZÄHL DIE" / "SCHRITTE"
-    drawGraffitiTextCentered(c, 16, 2, "Z\xC3\x84HL DIE", ash, ashDim, seed + 3u, 1, 0.55f, 0.11f, true);
-    drawGraffitiTextCentered(c, 37, 2, "SCHRITTE", ash, ashDim, seed + 27u, 1, 0.45f, 0.11f, true);
+    // Sloping slightly right-downward: "COUNT" / "THE STEPS"
+    drawGraffitiTextCentered(c, 16, 2, "COUNT", ash, ashDim, seed + 3u, 1, 0.55f, 0.11f, true);
+    drawGraffitiTextCentered(c, 37, 2, "THE STEPS", ash, ashDim, seed + 27u, 1, 0.45f, 0.11f, true);
 
     // Bottom-right motif: three curved acoustic click arcs ))) + crooked arrow
     for (int arc = 0; arc < 3; ++arc) {
@@ -1870,7 +1870,7 @@ TextureData makeLoreBrokenTerminal() {
 
     // Crisp CRT glitch log text lines inside screen
     drawPixelTextCentered(c, 28, 2, "ERR 04", rgb8(236, 172, 48), true);
-    drawPixelTextCentered(c, 50, 1, "SEKTOR 0 // LOG", rgb8(138, 246, 198), false);
+    drawPixelTextCentered(c, 50, 1, "SECTOR 0 // LOG", rgb8(138, 246, 198), false);
     // Tiny simulated readout bars
     for (int row = 0; row < 3; ++row) {
         const int ry = 64 + row * 8;

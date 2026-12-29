@@ -8,9 +8,9 @@ std::string randomEventBanner(RandomEventType type, SectorId sector) {
     const std::string where = sectorLabel(sector);
     switch (type) {
         case RandomEventType::None:        break;
-        case RandomEventType::Blackout:    return "WARNUNG: STROMAUSFALL IN " + where;
-        case RandomEventType::Alarm:       return "WARNUNG: SIRENENALARM IN " + where;
-        case RandomEventType::JammedDoors: return "WARNUNG: TÜREN BLOCKIERT IN " + where;
+        case RandomEventType::Blackout:    return "WARNING: POWER BLACKOUT IN " + where;
+        case RandomEventType::Alarm:       return "WARNING: SIREN ALARM IN " + where;
+        case RandomEventType::JammedDoors: return "WARNING: DOORS JAMMED IN " + where;
     }
     return {};
 }

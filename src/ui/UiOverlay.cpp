@@ -34,28 +34,28 @@ std::string formatFloat2(float val) {
 
 std::string difficultyMenuLabel(Difficulty diff) {
     switch (diff) {
-        case Difficulty::Small:  return "KLEIN (3 KERNE)";
-        case Difficulty::Medium: return "MITTEL (4 KERNE)";
-        case Difficulty::Large:  return "GROSS (5 KERNE)";
+        case Difficulty::Small:  return "SMALL (3 CORES)";
+        case Difficulty::Medium: return "MEDIUM (4 CORES)";
+        case Difficulty::Large:  return "LARGE (5 CORES)";
     }
-    return "MITTEL (4 KERNE)";
+    return "MEDIUM (4 CORES)";
 }
 
 std::string coopDifficultyMenuLabel(Difficulty diff) {
     switch (diff) {
-        case Difficulty::Small:  return "KLEIN 35x35 (6 KERNE)";
-        case Difficulty::Medium: return "MITTEL 45x45 (7 KERNE)";
-        case Difficulty::Large:  return "GROSS 55x55 (8 KERNE)";
+        case Difficulty::Small:  return "SMALL 35x35 (6 CORES)";
+        case Difficulty::Medium: return "MEDIUM 45x45 (7 CORES)";
+        case Difficulty::Large:  return "LARGE 55x55 (8 CORES)";
     }
-    return "MITTEL 45x45 (7 KERNE)";
+    return "MEDIUM 45x45 (7 CORES)";
 }
 
 std::string coopDifficultyShortLabel(uint8_t rawDiff) {
     switch (rawDiff) {
-        case 0:  return "KLEIN 35x35";
-        case 1:  return "MITTEL 45x45";
-        case 2:  return "GROSS 55x55";
-        default: return "MITTEL 45x45";
+        case 0:  return "SMALL 35x35";
+        case 1:  return "MEDIUM 45x45";
+        case 2:  return "LARGE 55x55";
+        default: return "MEDIUM 45x45";
     }
 }
 
@@ -80,32 +80,32 @@ int vhsLevelIndex(float intensity) noexcept {
 
 const char* vhsLevelLabel(float intensity) noexcept {
     switch (vhsLevelIndex(intensity)) {
-        case 0: return "AUS";
+        case 0: return "OFF";
         case 1: return "NORMAL";
-        case 2: return "STARK";
+        case 2: return "HIGH";
     }
     return "NORMAL";
 }
 
 const char* noiseTypeLabel(NoiseType type) noexcept {
     switch (type) {
-        case NoiseType::CrouchStep:        return "SCHLEICHEN";
-        case NoiseType::WalkStep:          return "SCHRITT";
+        case NoiseType::CrouchStep:        return "CROUCH";
+        case NoiseType::WalkStep:          return "STEP";
         case NoiseType::SprintStep:        return "SPRINT";
-        case NoiseType::DoorOpen:          return "TÜR";
-        case NoiseType::DoorSlam:          return "TÜR-KNALL";
-        case NoiseType::GlowstickDrop:     return "KNICKLICHT";
-        case NoiseType::CorePickup:        return "KERN-IMPULS";
-        case NoiseType::LockerUse:         return "SPIND";
-        case NoiseType::VoiceLoud:         return "STIMME (LAUT)";
-        case NoiseType::WalkieTalkie:      return "FUNKGERÄT";
-        case NoiseType::RadioPing:         return "FUNK-PING";
-        case NoiseType::SoloOverrideAlarm: return "OVERRIDE-ALARM";
-        case NoiseType::DecoyBeep:         return "KÖDER";
-        case NoiseType::FlashbangBang:     return "BLENDGRANATE";
-        case NoiseType::AlarmSiren:        return "SIRENE";
+        case NoiseType::DoorOpen:          return "DOOR";
+        case NoiseType::DoorSlam:          return "DOOR SLAM";
+        case NoiseType::GlowstickDrop:     return "GLOWSTICK";
+        case NoiseType::CorePickup:        return "CORE PULSE";
+        case NoiseType::LockerUse:         return "LOCKER";
+        case NoiseType::VoiceLoud:         return "VOICE (LOUD)";
+        case NoiseType::WalkieTalkie:      return "WALKIE-TALKIE";
+        case NoiseType::RadioPing:         return "RADIO PING";
+        case NoiseType::SoloOverrideAlarm: return "OVERRIDE ALARM";
+        case NoiseType::DecoyBeep:         return "DECOY";
+        case NoiseType::FlashbangBang:     return "FLASHBANG";
+        case NoiseType::AlarmSiren:        return "SIREN";
     }
-    return "STILL";
+    return "QUIET";
 }
 
 const char* monsterShortStateName(MonsterState state) noexcept {
@@ -149,13 +149,13 @@ const char* lifeStateShortLabel(PlayerLifeState life) noexcept {
     return "ALIVE";
 }
 
-std::string lifeStateGermanOutcome(PlayerLifeState life, bool escaped) {
+std::string lifeStateOutcomeLabel(PlayerLifeState life, bool escaped) {
     switch (life) {
-        case PlayerLifeState::Alive:         return escaped ? "ENTKOMMEN" : "AKTIV";
-        case PlayerLifeState::Downed:        return "SCHWER VERLETZT";
-        case PlayerLifeState::DeadSpectator: return "GEFALLEN";
+        case PlayerLifeState::Alive:         return escaped ? "ESCAPED" : "ACTIVE";
+        case PlayerLifeState::Downed:        return "CRITICAL";
+        case PlayerLifeState::DeadSpectator: return "FALLEN";
     }
-    return "UNBEKANNT";
+    return "UNKNOWN";
 }
 
 uint64_t parseSeedString(const std::string& text) noexcept {
@@ -170,10 +170,10 @@ uint64_t parseSeedString(const std::string& text) noexcept {
 
 const char* lorePropHeaderLabel(LorePropType type) noexcept {
     switch (type) {
-        case LorePropType::BrokenTerminal: return "// TERMINAL-FRAGMENT";
-        case LorePropType::CassetteTape:   return "// BAND-FRAGMENT";
-        case LorePropType::IdBadge:        return "// AUSWEIS";
-        case LorePropType::LockerScratch:  return "// EINGERITZT";
+        case LorePropType::BrokenTerminal: return "// TERMINAL FRAGMENT";
+        case LorePropType::CassetteTape:   return "// TAPE FRAGMENT";
+        case LorePropType::IdBadge:        return "// ID BADGE";
+        case LorePropType::LockerScratch:  return "// CARVED MESSAGE";
     }
     return "// FRAGMENT";
 }
@@ -1453,10 +1453,10 @@ UiAction UiOverlay::handleEvent(const SDL_Event& event,
 std::string UiOverlay::buildTitleLegend(const InputBindings& b) const {
     if (gamepadActive_) {
         const auto pad = [&](InputAction a) { return padDisplayName(b.padButton(a)); };
-        return "L-STICK BEWEGEN | R-STICK UMSEHEN | " + pad(InputAction::Sprint) + " SPRINT | " +
-               pad(InputAction::Crouch) + " SCHLEICHEN | " + pad(InputAction::Flashlight) + " LAMPE | " +
-               pad(InputAction::Glowstick) + " KNICKLICHT | " + pad(InputAction::Interact) +
-               " INTERAGIEREN | START PAUSE";
+        return "L-STICK MOVE | R-STICK LOOK | " + pad(InputAction::Sprint) + " SPRINT | " +
+               pad(InputAction::Crouch) + " CROUCH | " + pad(InputAction::Flashlight) + " LIGHT | " +
+               pad(InputAction::Glowstick) + " GLOWSTICK | " + pad(InputAction::Interact) +
+               " INTERACT | START PAUSE";
     }
     const auto key = [&](InputAction a) { return keyDisplayName(b.key(a)); };
     std::string move;
@@ -1464,17 +1464,17 @@ std::string UiOverlay::buildTitleLegend(const InputBindings& b) const {
         const std::string name = key(a);
         move += (name.size() > 1 && !move.empty() ? "/" : "") + name;
     }
-    return move + " BEWEGEN | " + key(InputAction::Sprint) + " SPRINT | " + key(InputAction::Crouch) +
-           " SCHLEICHEN | " + key(InputAction::Flashlight) + " LAMPE | " + key(InputAction::Glowstick) +
-           " KNICKLICHT | " + key(InputAction::Interact) + " INTERAGIEREN | ESC PAUSE | F3 DEBUG";
+    return move + " MOVE | " + key(InputAction::Sprint) + " SPRINT | " + key(InputAction::Crouch) +
+           " CROUCH | " + key(InputAction::Flashlight) + " LIGHT | " + key(InputAction::Glowstick) +
+           " GLOWSTICK | " + key(InputAction::Interact) + " INTERACT | ESC PAUSE | F3 DEBUG";
 }
 
 std::string UiOverlay::endScreenTimeText(float elapsedSec) const {
     std::string text = formatClock(elapsedSec);
     if (newRecord_) {
-        text += " | NEUER REKORD!";
+        text += " | NEW RECORD!";
     } else if (bestEscapeSec_ > 0.0f) {
-        text += " | BESTZEIT " + formatClock(bestEscapeSec_);
+        text += " | BEST " + formatClock(bestEscapeSec_);
     }
     return text;
 }
@@ -1549,7 +1549,7 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
     batch_.drawTextRight(w - 34.0f * s, 28.0f * s, 1.6f * s,
                          "CAM-04  VHS-SP  BKR-NULL", glm::vec4(0.76f, 0.80f, 0.76f, 0.78f));
     batch_.drawTextRight(w - 34.0f * s, 52.0f * s, 1.4f * s,
-                         recBlink ? "● STANDBY // SIGNAL AKTIV" : "  STANDBY // SIGNAL AKTIV",
+                         recBlink ? "● STANDBY // SIGNAL ACTIVE" : "  STANDBY // SIGNAL ACTIVE",
                          glm::vec4(0.86f, 0.28f, 0.24f, 0.80f));
 
     const float panelW = std::min(w - 48.0f * s, 620.0f * s);
@@ -1576,7 +1576,7 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
                     "SECTOR NULL", kColWhite, true);
 
     batch_.drawText(panelX + padX, panelY + 68.0f * s, 1.50f * s,
-                    "// UNTERIRDISCHE KI-FORSCHUNGSANLAGE", kColCyan);
+                    "// UNDERGROUND AI RESEARCH FACILITY", kColCyan);
 
     batch_.drawRect(panelX + padX, panelY + 94.0f * s, panelW - padX * 2.0f, 2.0f * s,
                     glm::vec4(0.32f, 0.42f, 0.40f, 0.65f));
@@ -1593,7 +1593,7 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
         const glm::vec4 border = sel ? kRowSelectedBorder : glm::vec4(0.24f, 0.30f, 0.30f, 0.72f);
 
         if (mw.index == 3) {
-            // Highlighted primary Singleplayer RUN STARTEN button
+            // Highlighted primary Singleplayer START RUN button
             const glm::vec4 startBg = sel
                 ? glm::vec4(0.12f, 0.34f, 0.22f, 0.96f)
                 : glm::vec4(0.08f, 0.20f, 0.14f, 0.88f);
@@ -1602,7 +1602,7 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
                       startBg, startBorder, sel ? 2.5f * s : 1.5f * s);
             const float btnScale = 1.65f * s;
             const float textY = mw.bounds.y + (mw.bounds.h - UiBatchRenderer::glyphHeight(btnScale)) * 0.5f;
-            const std::string text = sel ? "► RUN STARTEN (EINZELSPIELER) ◄" : "RUN STARTEN (EINZELSPIELER)";
+            const std::string text = sel ? "► START RUN (SINGLEPLAYER) ◄" : "START RUN (SINGLEPLAYER)";
             batch_.drawTextCentered(mw.bounds.x + mw.bounds.w * 0.5f, textY, btnScale,
                                     text, sel ? kColGreen : kColWhite);
             continue;
@@ -1629,13 +1629,13 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
                       bg, border, sel ? 2.0f * s : 1.5f * s);
             const float textY = mw.bounds.y + (mw.bounds.h - UiBatchRenderer::glyphHeight(labelScale)) * 0.5f;
             batch_.drawTextCentered(mw.bounds.x + mw.bounds.w * 0.5f, textY, labelScale,
-                                    mw.index == 5 ? "STATISTIK" : "STEUERUNG",
+                                    mw.index == 5 ? "STATISTICS" : "CONTROLS",
                                     sel ? kColWhite : kColMuted);
             continue;
         }
 
         if (mw.index == 7) {
-            // BEENDEN button
+            // QUIT button
             const glm::vec4 quitBg = sel
                 ? glm::vec4(0.30f, 0.10f, 0.10f, 0.92f)
                 : kRowBg;
@@ -1644,7 +1644,7 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
                       quitBg, quitBorder, sel ? 2.0f * s : 1.5f * s);
             const float textY = mw.bounds.y + (mw.bounds.h - UiBatchRenderer::glyphHeight(labelScale)) * 0.5f;
             batch_.drawTextCentered(mw.bounds.x + mw.bounds.w * 0.5f, textY, labelScale,
-                                    sel ? "► BEENDEN ◄" : "BEENDEN",
+                                    sel ? "► QUIT ◄" : "QUIT",
                                     sel ? glm::vec4(1.0f, 0.50f, 0.46f, 1.0f) : kColMuted);
             continue;
         }
@@ -1655,7 +1655,7 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
 
         if (mw.index == 0) {
             batch_.drawText(mw.bounds.x + 14.0f * s, textY, labelScale,
-                            sel ? "► KARTE" : "  KARTE",
+                            sel ? "► MAP" : "  MAP",
                             sel ? kColWhite : kColMuted);
 
             const float arrowMidY = mw.bounds.y + (mw.bounds.h - UiBatchRenderer::glyphHeight(valScale)) * 0.5f;
@@ -1676,11 +1676,12 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
             const std::string monsterStr = (mLim.initialCount == mLim.maxCount)
                 ? std::to_string(mLim.initialCount)
                 : (std::to_string(mLim.initialCount) + "–" + std::to_string(mLim.maxCount));
+            const char* hunterWord = (mLim.maxCount == 1) ? " HUNTER | " : " HUNTERS | ";
             const std::string info =
                 std::to_string(cfg.gridWidth) + "x" + std::to_string(cfg.gridHeight) +
-                " GITTER | " + monsterStr + " JÄGER | " +
-                std::to_string(cfg.startGlowsticks) + " KNICKLICHTER | " +
-                std::to_string(totalBats) + " BATTERIEN";
+                " GRID | " + monsterStr + hunterWord +
+                std::to_string(cfg.startGlowsticks) + " GLOWSTICKS | " +
+                std::to_string(totalBats) + " BATTERIES";
             float infoScale = smallScale;
             const float maxInfoW = mw.bounds.w - 20.0f * s;
             const float rawInfoW = batch_.measureTextWidth(info, infoScale);
@@ -1691,7 +1692,7 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
                             infoScale, info, kColDim);
         } else if (mw.index == 1) {
             batch_.drawText(mw.bounds.x + 14.0f * s, textY, labelScale,
-                            sel ? "► MODUS" : "  MODUS",
+                            sel ? "► MODE" : "  MODE",
                             sel ? kColWhite : kColMuted);
 
             const float arrowMidY = mw.bounds.y + (mw.bounds.h - UiBatchRenderer::glyphHeight(valScale)) * 0.5f;
@@ -1736,7 +1737,7 @@ void UiOverlay::renderTitleScreen(const GameSession& session, int viewportW, int
             const float btnTextY = mw.extraControl.y +
                                    (mw.extraControl.h - UiBatchRenderer::glyphHeight(btnTextScale)) * 0.5f;
             batch_.drawTextCentered(mw.extraControl.x + mw.extraControl.w * 0.5f, btnTextY,
-                                    btnTextScale, "ZUFALLS-SEED [R]", kColAmber);
+                                    btnTextScale, "RANDOM SEED [R]", kColAmber);
         }
     }
 
@@ -1758,8 +1759,8 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
 
     const bool connectedLobby = isConnectedServerLobby(coopUi);
     const std::string legend = connectedLobby
-        ? "PFEILE NAVIGIEREN | ENTER BESTÄTIGEN | [R] ZUFALLS-SEED | ESC TRENNEN | CO-OP: [V] FUNK | [Q] PING | [M] MIC"
-        : "PFEILE NAVIGIEREN | ENTER VERBINDEN | 1-KLICK LAN-SERVER | ESC ZURÜCK | CO-OP: [V] FUNK | [Q] PING | [M] MIC";
+        ? "ARROWS NAVIGATE | ENTER CONFIRM | [R] RANDOM SEED | ESC DISCONNECT | CO-OP: [V] RADIO | [Q] PING | [M] MIC"
+        : "ARROWS NAVIGATE | ENTER CONNECT | 1-CLICK LAN SERVER | ESC BACK | CO-OP: [V] RADIO | [Q] PING | [M] MIC";
     float legendScale = 1.18f * s;
     const float maxLegendW = w - 40.0f * s;
     const float rawLegendW = batch_.measureTextWidth(legend, legendScale);
@@ -1798,7 +1799,7 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
             : coopUi.lobbyState.serverName;
         const int rttInt = std::max(0, static_cast<int>(std::round(coopUi.rttMs)));
         const std::string pingStr = "PING: " + std::to_string(rttInt) + " ms";
-        const std::string titleStr = "SERVER-LOBBY // " + srvName;
+        const std::string titleStr = "SERVER LOBBY // " + srvName;
 
         const float pingScale = 1.38f * s;
         const float pingW = batch_.measureTextWidth(pingStr, pingScale);
@@ -1813,8 +1814,8 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
         batch_.drawTextRight(rowX + rowW, panelY + 22.0f * s, pingScale, pingStr,
                              (rttInt > 140) ? kColAmber : kColGreen);
 
-        const std::string slotLabel = "DEIN SLOT: SPIELER " + std::to_string(coopUi.assignedPlayerId + 1) +
-                                      "  //  2-SPIELER CO-OP MEGA-LABYRINTH";
+        const std::string slotLabel = "YOUR SLOT: PLAYER " + std::to_string(coopUi.assignedPlayerId + 1) +
+                                      "  //  2-PLAYER CO-OP MEGA-MAZE";
         batch_.drawText(rowX, panelY + 52.0f * s, 1.24f * s, slotLabel, kColCyan);
         batch_.drawRect(rowX, panelY + 74.0f * s, rowW, 1.5f * s, glm::vec4(0.24f, 0.52f, 0.48f, 0.68f));
 
@@ -1844,13 +1845,13 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
             drawPanel(sx, sy, sw, slotRowH, sBg, sBorder, 1.2f * s);
 
             const float textY = sy + (slotRowH - UiBatchRenderer::glyphHeight(slotScale)) * 0.5f;
-            const std::string prefix = "SPIELER " + std::to_string(slot + 1) + ": ";
+            const std::string prefix = "PLAYER " + std::to_string(slot + 1) + ": ";
             if (sl.occupied) {
                 const std::string callsign = sl.callsign.empty()
                     ? ("OPERATIVE-" + std::to_string(slot + 1))
                     : sl.callsign;
                 const std::string leftTxt =
-                    std::string("● ") + prefix + callsign + (isLocal ? " (DU)" : "");
+                    std::string("● ") + prefix + callsign + (isLocal ? " (YOU)" : "");
                 const glm::vec4 slotAccent = (slot == 0) ? kColHostGlow : kColClientGlow;
                 batch_.drawText(sx + 10.0f * s, textY, slotScale, leftTxt,
                                 isLocal ? kColWhite : glm::vec4(0.84f, 0.90f, 0.88f, 1.0f));
@@ -1858,14 +1859,14 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
 
                 const int slRtt = std::max(0, static_cast<int>(std::round(sl.rttMs)));
                 const std::string rightTxt =
-                    std::string(sl.ready ? "[BEREIT]" : "[WARTET]") + " (" + std::to_string(slRtt) + "ms)";
+                    std::string(sl.ready ? "[READY]" : "[WAITING]") + " (" + std::to_string(slRtt) + "ms)";
                 batch_.drawTextRight(sx + sw - 10.0f * s, textY, slotScale, rightTxt,
                                      sl.ready ? kColGreen : kColAmber);
             } else {
                 const bool blink = std::fmod(uiClock_, 1.0f) < 0.55f;
                 const std::string emptyTxt = (slot == 0)
-                    ? (prefix + "FREI")
-                    : (std::string(blink ? "● " : "  ") + prefix + "WARTE AUF PARTNER...");
+                    ? (prefix + "OPEN")
+                    : (std::string(blink ? "● " : "  ") + prefix + "WAITING FOR PARTNER...");
                 batch_.drawText(sx + 10.0f * s, textY, slotScale, emptyTxt,
                                 (slot == 1) ? kColAmber : kColDim);
             }
@@ -1881,13 +1882,13 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
             const float textY = mw.bounds.y + (mw.bounds.h - UiBatchRenderer::glyphHeight(labelScale)) * 0.5f;
 
             if (mw.index == 0) {
-                // KARTE difficulty selector
+                // MAP difficulty selector
                 drawPanel(mw.bounds.x, mw.bounds.y, mw.bounds.w, mw.bounds.h,
                           sel ? kRowSelectedBg : kRowBg,
                           sel ? kRowSelectedBorder : glm::vec4(0.24f, 0.30f, 0.30f, 0.72f),
                           sel ? 2.0f * s : 1.2f * s);
                 batch_.drawText(mw.bounds.x + 12.0f * s, textY, labelScale,
-                                sel ? "► KARTE" : "  KARTE", sel ? kColWhite : kColMuted);
+                                sel ? "► MAP" : "  MAP", sel ? kColWhite : kColMuted);
                 if (canEdit) {
                     batch_.drawTextCentered(mw.leftControl.x + mw.leftControl.w * 0.5f, textY, labelScale,
                                             "◄", sel ? kColCyan : kColMuted);
@@ -1906,9 +1907,9 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                     : (std::to_string(mLim.initialCount) + "–" + std::to_string(mLim.maxCount));
                 const std::string info =
                     std::to_string(cfg.gridWidth) + "x" + std::to_string(cfg.gridHeight) +
-                    " MEGA-GITTER | " + monsterStr + " JÄGER (INKL. UNIT-09 MIMIC) | " +
+                    " MEGA-GRID | " + monsterStr + " HUNTERS (INCL. UNIT-09 MIMIC) | " +
                     std::to_string(cfg.supplyVaultCount) +
-                    (cfg.supplyVaultCount == 1 ? " VORRATSKAMMER" : " VORRATSKAMMERN");
+                    (cfg.supplyVaultCount == 1 ? " SUPPLY VAULT" : " SUPPLY VAULTS");
                 float infoScale = smallScale;
                 const float maxInfoW = mw.bounds.w - 16.0f * s;
                 const float rawInfoW = batch_.measureTextWidth(info, infoScale);
@@ -1918,13 +1919,13 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                 batch_.drawText(mw.bounds.x + 8.0f * s, mw.bounds.y + mw.bounds.h + 5.0f * s,
                                 infoScale, info, kColDim);
             } else if (mw.index == 1) {
-                // MODUS challenge mode selector
+                // MODE challenge mode selector
                 drawPanel(mw.bounds.x, mw.bounds.y, mw.bounds.w, mw.bounds.h,
                           sel ? kRowSelectedBg : kRowBg,
                           sel ? kRowSelectedBorder : glm::vec4(0.24f, 0.30f, 0.30f, 0.72f),
                           sel ? 2.0f * s : 1.2f * s);
                 batch_.drawText(mw.bounds.x + 12.0f * s, textY, labelScale,
-                                sel ? "► MODUS" : "  MODUS", sel ? kColWhite : kColMuted);
+                                sel ? "► MODE" : "  MODE", sel ? kColWhite : kColMuted);
                 if (canEdit) {
                     batch_.drawTextCentered(mw.leftControl.x + mw.leftControl.w * 0.5f, textY, labelScale,
                                             "◄", sel ? kColCyan : kColMuted);
@@ -1957,7 +1958,7 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                 const bool cursorOn = canEdit && sel && (std::fmod(uiClock_, 0.9f) < 0.5f);
                 const bool isRandom = coopAutoRandomSeed_ || coopSeed_ == 0ULL || coopSeedInputText_ == "0";
                 const std::string seedDisplay = isRandom
-                    ? (std::string("0") + (cursorOn ? "_" : "") + " (ZUFALL)")
+                    ? (std::string("0") + (cursorOn ? "_" : "") + " (RANDOM)")
                     : (coopSeedInputText_ + (cursorOn ? "_" : ""));
                 const float boxX = mw.bounds.x + 132.0f * s;
                 const float boxW = std::max(90.0f * s, mw.extraControl.x - boxX - 10.0f * s);
@@ -1976,10 +1977,10 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                 const float btnY = mw.extraControl.y +
                                    (mw.extraControl.h - UiBatchRenderer::glyphHeight(btnScale)) * 0.5f;
                 batch_.drawTextCentered(mw.extraControl.x + mw.extraControl.w * 0.5f, btnY,
-                                        btnScale, canEdit ? "ZUFALLS-SEED [R]" : "NUR SPIELER 1",
+                                        btnScale, canEdit ? "RANDOM SEED [R]" : "PLAYER 1 ONLY",
                                         canEdit ? kColAmber : kColDim);
             } else if (mw.index == 3) {
-                // BEREIT / NICHT BEREIT button
+                // READY / NOT READY button
                 const glm::vec4 btnBg = localReady
                     ? (sel ? glm::vec4(0.12f, 0.36f, 0.22f, 0.96f) : glm::vec4(0.08f, 0.24f, 0.15f, 0.92f))
                     : (sel ? glm::vec4(0.10f, 0.26f, 0.34f, 0.96f) : glm::vec4(0.06f, 0.15f, 0.20f, 0.90f));
@@ -1991,12 +1992,12 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                 const float btnScale = 1.58f * s;
                 const float ty = mw.bounds.y + (mw.bounds.h - UiBatchRenderer::glyphHeight(btnScale)) * 0.5f;
                 const std::string txt = localReady
-                    ? (sel ? "► NICHT BEREIT (STATUS: BEREIT) ◄" : "NICHT BEREIT (STATUS: BEREIT)")
-                    : (sel ? "► BEREIT ◄" : "BEREIT");
+                    ? (sel ? "► NOT READY (STATUS: READY) ◄" : "NOT READY (STATUS: READY)")
+                    : (sel ? "► READY ◄" : "READY");
                 batch_.drawTextCentered(mw.bounds.x + mw.bounds.w * 0.5f, ty, btnScale,
                                         txt, localReady ? kColGreen : (sel ? kColCyan : kColWhite));
             } else if (mw.index == 4) {
-                // RUN STARTEN button (enabled when both slots occupied)
+                // START RUN button (enabled when both slots occupied)
                 const bool canDirectStart = bothOccupied && (coopUi.assignedPlayerId == 0);
                 const glm::vec4 startBg = canDirectStart
                     ? (sel ? glm::vec4(0.12f, 0.38f, 0.24f, 0.96f) : glm::vec4(0.08f, 0.24f, 0.16f, 0.90f))
@@ -2011,11 +2012,11 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                 float btnScale = 1.58f * s;
                 std::string txt;
                 if (canDirectStart) {
-                    txt = sel ? "► RUN STARTEN ◄" : "RUN STARTEN";
+                    txt = sel ? "► START RUN ◄" : "START RUN";
                 } else if (bothOccupied) {
-                    txt = "RUN STARTEN (BEIDE BEREIT = AUTO-START)";
+                    txt = "START RUN (BOTH READY = AUTO-START)";
                 } else {
-                    txt = "RUN STARTEN (WARTE AUF 2. SPIELER...)";
+                    txt = "START RUN (WAITING FOR 2ND PLAYER...)";
                 }
                 const float maxBtnW = mw.bounds.w - 24.0f * s;
                 const float rawBtnW = batch_.measureTextWidth(txt, btnScale);
@@ -2027,13 +2028,13 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                                         txt, canDirectStart ? (sel ? kColGreen : kColWhite)
                                                             : (bothOccupied ? kColMuted : kColDim));
             } else if (mw.index == 5) {
-                // TRENNEN button
+                // DISCONNECT button
                 const glm::vec4 discBg = sel ? glm::vec4(0.30f, 0.10f, 0.10f, 0.94f) : kRowBg;
                 const glm::vec4 discBorder = sel ? kColRed : glm::vec4(0.32f, 0.24f, 0.24f, 0.74f);
                 drawPanel(mw.bounds.x, mw.bounds.y, mw.bounds.w, mw.bounds.h,
                           discBg, discBorder, sel ? 2.0f * s : 1.2f * s);
                 batch_.drawTextCentered(mw.bounds.x + mw.bounds.w * 0.5f, textY, labelScale,
-                                        sel ? "► TRENNEN ◄" : "TRENNEN",
+                                        sel ? "► DISCONNECT ◄" : "DISCONNECT",
                                         sel ? glm::vec4(1.0f, 0.52f, 0.48f, 1.0f) : kColMuted);
             }
         }
@@ -2041,7 +2042,7 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
         // Bottom info line inside panel
         const std::string footer = !coopUi.statusText.empty()
             ? ("● " + coopUi.statusText)
-            : "MATCH STARTET AUTOMATISCH SOBALD BEIDE SPIELER BEREIT SIND";
+            : "MATCH STARTS AUTOMATICALLY ONCE BOTH PLAYERS ARE READY";
         float footerScale = 1.12f * s;
         const float rawFootW = batch_.measureTextWidth(footer, footerScale);
         if (rawFootW > rowW && rawFootW > 1.0f) {
@@ -2052,11 +2053,11 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                                 !coopUi.statusText.empty() ? kColAmber : kColDim);
     } else {
         // === STATE A: Dedicated Server Browser & Connect ===
-        batch_.drawText(rowX, panelY + 18.0f * s, 2.25f * s, "CO-OP SERVER // VERBINDEN", kColWhite);
+        batch_.drawText(rowX, panelY + 18.0f * s, 2.25f * s, "CO-OP SERVER // CONNECT", kColWhite);
         batch_.drawTextRight(rowX + rowW, panelY + 24.0f * s, 1.32f * s,
                              "DEDICATED SERVER (UDP)", kColCyan);
         batch_.drawText(rowX, panelY + 52.0f * s, 1.20f * s,
-                        "// 2 SPIELER | MEGA-LABYRINTH | 3D-VOICE & FUNK | UNIT-09 MIMIC", kColMuted);
+                        "// 2 PLAYERS | MEGA-MAZE | 3D VOICE & RADIO | UNIT-09 MIMIC", kColMuted);
         batch_.drawRect(rowX, panelY + 74.0f * s, rowW, 1.5f * s, glm::vec4(0.26f, 0.46f, 0.50f, 0.65f));
 
         const bool isConnecting = (coopUi.connState == PeerConnectionState::Connecting);
@@ -2085,7 +2086,7 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                             joinAddressInputText_ + (cursorOn ? "_" : ""), kColWhite);
         }
 
-        // 1: VERBINDEN / ABBRECHEN button + Status strip + LAN-SERVER box
+        // 1: CONNECT / CANCEL button + Status strip + LAN SERVERS box
         if (widgets.size() > 1) {
             const MenuWidget& mw = widgets[1];
             const bool sel = (selectedIndex_ == 1);
@@ -2101,8 +2102,8 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                       btnBg, btnBorder, sel ? 2.2f * s : 1.4f * s);
 
             const std::string btnTxt = isConnecting
-                ? (sel ? "► ABBRECHEN ◄" : "ABBRECHEN")
-                : (sel ? "► VERBINDEN ◄" : "VERBINDEN");
+                ? (sel ? "► CANCEL ◄" : "CANCEL")
+                : (sel ? "► CONNECT ◄" : "CONNECT");
             batch_.drawTextCentered(mw.bounds.x + mw.bounds.w * 0.5f, textY, labelScale,
                                     btnTxt, isConnecting ? kColAmber : (sel ? kColGreen : kColWhite));
 
@@ -2118,27 +2119,27 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                 const bool blink = std::fmod(uiClock_, 0.8f) < 0.45f;
                 stBorder = kColAmber;
                 stCol = kColAmber;
-                stLine1 = (blink ? "● " : "  ") + std::string("VERBINDE MIT ") + joinAddressInputText_ + "...";
-                stLine2 = "SENDE UDP-HANDSHAKE AN DEDICATED SERVER...";
+                stLine1 = (blink ? "● " : "  ") + std::string("CONNECTING TO ") + joinAddressInputText_ + "...";
+                stLine2 = "SENDING UDP HANDSHAKE TO DEDICATED SERVER...";
             } else if (isTimedOut) {
                 stBorder = kColRed;
                 stCol = kColRed;
-                stLine1 = "● ZEITÜBERSCHREITUNG – SERVER NICHT ERREICHBAR";
-                stLine2 = "PRÜFE IP:PORT, SERVER-STATUS ODER UDP-PORT 7777 / FIREWALL";
+                stLine1 = "● CONNECTION TIMED OUT – SERVER UNREACHABLE";
+                stLine2 = "CHECK IP:PORT, SERVER STATUS OR UDP PORT 7777 / FIREWALL";
             } else if (coopUi.connState == PeerConnectionState::Connected && coopUi.lobbyState.inMatch) {
                 stBorder = kColAmber;
                 stCol = kColAmber;
-                stLine1 = "● SERVER IST IM MATCH – WARTE AUF SYNCHRONISATION...";
-                stLine2 = "BITTE KURZ WARTEN ODER VERBINDUNG TRENNEN";
+                stLine1 = "● SERVER IS IN MATCH – WAITING FOR SYNC...";
+                stLine2 = "PLEASE WAIT A MOMENT OR DISCONNECT";
             } else {
                 if (!coopUi.statusText.empty()) {
                     stBorder = kColAmber;
                     stCol = kColAmber;
                     stLine1 = "● " + coopUi.statusText;
                 } else {
-                    stLine1 = "● BEREIT – LAN-SERVER ANKLICKEN ODER SERVER IP:PORT EINGEBEN";
+                    stLine1 = "● READY – CLICK A LAN SERVER OR ENTER SERVER IP:PORT";
                 }
-                stLine2 = "BEISPIELE: 127.0.0.1:7777 (LOKAL) | 192.168.x.x:7777 (LAN) | VPS/VPN: IP:7777";
+                stLine2 = "EXAMPLES: 127.0.0.1:7777 (LOCAL) | 192.168.x.x:7777 (LAN) | VPS/VPN: IP:7777";
             }
 
             drawPanel(mw.bounds.x, statusY, mw.bounds.w, statusH,
@@ -2154,10 +2155,10 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
             if (w2 > maxStW && w2 > 1.0f) st2Scale *= (maxStW / w2);
             batch_.drawText(mw.bounds.x + 12.0f * s, statusY + 27.0f * s, st2Scale, stLine2, kColDim);
 
-            // LAN-SERVER list header + frame
+            // LAN SERVERS list header + frame
             const float listHeaderY = statusY + statusH + 10.0f * s;
             batch_.drawText(mw.bounds.x, listHeaderY, 1.22f * s,
-                            "LAN-SERVER (AUTO-DISCOVERY // 1-KLICK VERBINDEN // UDP 7778):", kColCyan);
+                            "LAN SERVERS (AUTO-DISCOVERY // 1-CLICK CONNECT // UDP 7778):", kColCyan);
             const float listBoxY = listHeaderY + 18.0f * s;
             const float listBoxH = std::max(72.0f * s, (panelY + panelH - 78.0f * s) - listBoxY);
             drawPanel(mw.bounds.x, listBoxY, mw.bounds.w, listBoxH,
@@ -2167,12 +2168,12 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
             if (lanCount == 0) {
                 const float emptyY = listBoxY + (listBoxH - UiBatchRenderer::glyphHeight(smallScale)) * 0.5f;
                 batch_.drawTextCentered(mw.bounds.x + mw.bounds.w * 0.5f, emptyY, smallScale,
-                                        "SUCHE NACH LAN-SERVERN... (KEIN DEDICATED SERVER IM NETZWERK GEFUNDEN)",
+                                        "SCANNING FOR LAN SERVERS... (NO DEDICATED SERVER FOUND ON NETWORK)",
                                         kColDim);
             }
         }
 
-        // Render LAN-SERVER entries & ZURÜCK button
+        // Render LAN SERVERS entries & BACK button
         for (std::size_t wi = 2; wi < widgets.size(); ++wi) {
             const MenuWidget& mw = widgets[wi];
             const bool sel = (mw.index == selectedIndex_);
@@ -2198,7 +2199,7 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                     coopDifficultyShortLabel(entry.difficulty) + " | " +
                     challengeModeName(clampChallengeMode(entry.challengeMode));
 
-                const std::string badge = busyMatch ? "[IM MATCH]" : (full ? "[VOLL]" : "[LOBBY]");
+                const std::string badge = busyMatch ? "[IN MATCH]" : (full ? "[FULL]" : "[LOBBY]");
                 const glm::vec4 badgeCol = busyMatch ? kColRed : (full ? kColAmber : kColGreen);
                 const float badgeScale = 1.18f * s;
                 const float badgeW = batch_.measureTextWidth(badge, badgeScale);
@@ -2215,20 +2216,20 @@ void UiOverlay::renderCoopLobbyScreen(const GameSession& session,
                                 sel ? kColWhite : (busyMatch ? kColMuted : kColCyan));
                 batch_.drawTextRight(mw.bounds.x + mw.bounds.w - 10.0f * s, bty, badgeScale, badge, badgeCol);
             } else {
-                // ZURÜCK ZUM HAUPTMENÜ
+                // BACK TO MAIN MENU
                 const float textY = mw.bounds.y + (mw.bounds.h - UiBatchRenderer::glyphHeight(labelScale)) * 0.5f;
                 drawPanel(mw.bounds.x, mw.bounds.y, mw.bounds.w, mw.bounds.h,
                           sel ? kRowSelectedBg : kRowBg,
                           sel ? kColAmber : glm::vec4(0.26f, 0.30f, 0.30f, 0.72f),
                           sel ? 2.0f * s : 1.2f * s);
                 batch_.drawTextCentered(mw.bounds.x + mw.bounds.w * 0.5f, textY, labelScale,
-                                        sel ? "► ZURÜCK ZUM HAUPTMENÜ ◄" : "ZURÜCK ZUM HAUPTMENÜ",
+                                        sel ? "► BACK TO MAIN MENU ◄" : "BACK TO MAIN MENU",
                                         sel ? kColWhite : kColMuted);
             }
         }
 
         // Subtle footer hint: how to launch the standalone dedicated server
-        const std::string srvHint = "SERVER STARTEN: ./sector-null-server --port 7777";
+        const std::string srvHint = "START SERVER: ./sector-null-server --port 7777";
         float hintScale = 1.12f * s;
         const float rawHintW = batch_.measureTextWidth(srvHint, hintScale);
         if (rawHintW > rowW && rawHintW > 1.0f) {
@@ -2301,10 +2302,10 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
         float curLeftY = secY + UiBatchRenderer::lineHeight(secScale) + 4.0f * s;
 
         if (player.inLocker()) {
-            batch_.drawText(padX, curLeftY, 1.35f * s, "[VERSTECKT IM SPIND]", kColAmber);
+            batch_.drawText(padX, curLeftY, 1.35f * s, "[HIDDEN IN LOCKER]", kColAmber);
             curLeftY += UiBatchRenderer::lineHeight(1.35f * s) + 3.0f * s;
         } else if (player.isCrouching()) {
-            batch_.drawText(padX, curLeftY, 1.35f * s, "[SCHLEICHEN]", glm::vec4(0.54f, 0.86f, 0.90f, 0.90f));
+            batch_.drawText(padX, curLeftY, 1.35f * s, "[CROUCHING]", glm::vec4(0.54f, 0.86f, 0.90f, 0.90f));
             curLeftY += UiBatchRenderer::lineHeight(1.35f * s) + 3.0f * s;
         }
 
@@ -2318,7 +2319,7 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
             glm::vec4 pillTxtCol = kColGreen;
 
             if (partner.isAlive()) {
-                partnerTxt = "● PARTNER: AKTIV";
+                partnerTxt = "● PARTNER: ACTIVE";
                 pillBorder = glm::vec4(0.24f, 0.76f, 0.50f, 0.88f);
                 pillTxtCol = kColGreen;
             } else if (partner.isDowned()) {
@@ -2330,7 +2331,7 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
                 pillBorder = kColRed;
                 pillTxtCol = pulse ? kColWhite : kColRed;
             } else {
-                partnerTxt = "■ PARTNER TOT";
+                partnerTxt = "■ PARTNER DEAD";
                 pillBg = glm::vec4(0.05f, 0.05f, 0.06f, 0.78f);
                 pillBorder = kColDim;
                 pillTxtCol = kColMuted;
@@ -2348,13 +2349,13 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
             std::string micTxt;
             glm::vec4 micCol = kColMuted;
             if (!coopUi.micAvailable) {
-                micTxt = "MIC: N/V";
+                micTxt = "MIC: N/A";
                 micCol = kColDim;
             } else if (coopUi.micMuted) {
-                micTxt = "MIC: STUMM [M]";
+                micTxt = "MIC: MUTED [M]";
                 micCol = kColRed;
             } else {
-                micTxt = "MIC: AKTIV [M]";
+                micTxt = "MIC: ACTIVE [M]";
                 micCol = coopUi.localTransmitting ? kColGreen : kColWhite;
             }
 
@@ -2383,7 +2384,7 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
             stripX += micBoxW + 6.0f * s;
 
             if (coopUi.localWalkieActive) {
-                const std::string wTxt = "(( FUNK [V] ))";
+                const std::string wTxt = "(( RADIO [V] ))";
                 const float ww = batch_.measureTextWidth(wTxt, vScale) + 14.0f * s;
                 drawPanel(stripX, curLeftY, ww, vH,
                           glm::vec4(0.28f, 0.18f, 0.03f, 0.90f), kColAmber, 1.3f * s);
@@ -2393,8 +2394,8 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
 
             if (coopUi.partnerWalkieActive || coopUi.partnerTalking) {
                 const std::string pVoiceTxt = coopUi.partnerWalkieActive
-                    ? "◄ PARTNER FUNKT"
-                    : "◄ PARTNER SPRICHT";
+                    ? "◄ PARTNER RADIO"
+                    : "◄ PARTNER SPEAKING";
                 const glm::vec4 pCol = coopUi.partnerWalkieActive ? kColAmber : kColCyan;
                 const float pw = batch_.measureTextWidth(pVoiceTxt, vScale) + 14.0f * s;
                 drawPanel(stripX, curLeftY, pw, vH,
@@ -2407,7 +2408,7 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
     // --- TOP-CENTER: Spectator Banner (when DeadSpectator) ---
     if (isCoop && player.isDeadSpectator()) {
         const float spScale = 1.48f * s;
-        const std::string spMsg = "SPECTATOR-KAMERA // BEOBACHTE PARTNER (DU BIST TOT)";
+        const std::string spMsg = "SPECTATOR CAMERA // WATCHING PARTNER (YOU ARE DEAD)";
         const float tw = batch_.measureTextWidth(spMsg, spScale);
         const float th = UiBatchRenderer::glyphHeight(spScale);
         const float bx = (w - (tw + 30.0f * s)) * 0.5f;
@@ -2417,20 +2418,20 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
         batch_.drawTextCentered(w * 0.5f, by + 7.0f * s, spScale, spMsg, kColWhite);
     }
 
-    // --- TOP-RIGHT: Energy Cores or Pulsing Green AUSGANG ENTSPERRT! ---
+    // --- TOP-RIGHT: Energy Cores or Pulsing Green EXIT UNLOCKED! ---
     {
         const float rightX = w - padX;
         if (session.isExitUnlocked()) {
             const float pulse = 0.65f + 0.35f * std::sin(uiClock_ * 6.5f);
             const glm::vec4 greenPulse(0.22f, 0.96f * pulse + 0.04f, 0.44f, 1.0f);
             const float mainScale = 2.0f * s;
-            batch_.drawTextRight(rightX, padY, mainScale, "AUSGANG ENTSPERRT!", greenPulse);
+            batch_.drawTextRight(rightX, padY, mainScale, "EXIT UNLOCKED!", greenPulse);
             batch_.drawTextRight(rightX, padY + UiBatchRenderer::lineHeight(mainScale) + 4.0f * s,
-                                 1.45f * s, "► LUFTSCHLEUSE ERREICHEN",
+                                 1.45f * s, "► REACH THE AIRLOCK",
                                  glm::vec4(0.68f, 0.98f, 0.76f, 0.90f));
         } else {
             const float mainScale = 2.0f * s;
-            const std::string coreText = "KERNE " + std::to_string(session.coresCollected()) +
+            const std::string coreText = "CORES " + std::to_string(session.coresCollected()) +
                                          " / " + std::to_string(session.coresRequired());
             batch_.drawTextRight(rightX, padY, mainScale, coreText, kColWhite);
 
@@ -2460,20 +2461,26 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
         const std::string& msg = session.statusBanner();
 
         glm::vec4 accent = kColCyan;
-        if (msg.find("WARNUNG") != std::string::npos ||
-            msg.find("GESEHEN") != std::string::npos ||
-            msg.find("GESPERRT") != std::string::npos ||
-            msg.find("VERLETZT") != std::string::npos ||
-            msg.find("AM BODEN") != std::string::npos ||
-            msg.find("VERBLUTET") != std::string::npos) {
-            accent = kColRed;
-        } else if (msg.find("ENTSPERRT") != std::string::npos ||
-                   msg.find("GELUNGEN") != std::string::npos ||
-                   msg.find("WIEDERBELEBT") != std::string::npos ||
-                   msg.find("GEÖFFNET") != std::string::npos) {
+        if (msg.find("UNLOCKED") != std::string::npos ||
+            msg.find("ESCAPE SUCCESSFUL") != std::string::npos ||
+            msg.find("REVIVED") != std::string::npos ||
+            msg.find("OPENED") != std::string::npos ||
+            msg.find("STABILIZED") != std::string::npos ||
+            msg.find("RECONNECTED") != std::string::npos) {
             accent = kColGreen;
-        } else if (msg.find("BATTERIE") != std::string::npos ||
-                   msg.find("KNICKLICHT") != std::string::npos) {
+        } else if (msg.find("WARNING") != std::string::npos ||
+                   msg.find("SPOTTED") != std::string::npos ||
+                   msg.find("LOCKED") != std::string::npos ||
+                   msg.find("INJURED") != std::string::npos ||
+                   msg.find("CRITICAL") != std::string::npos ||
+                   msg.find("DOWN") != std::string::npos ||
+                   msg.find("BLED OUT") != std::string::npos ||
+                   msg.find("CONNECTION LOST") != std::string::npos) {
+            accent = kColRed;
+        } else if (msg.find("BATTERY") != std::string::npos ||
+                   msg.find("GLOWSTICK") != std::string::npos ||
+                   msg.find("DECOY") != std::string::npos ||
+                   msg.find("FLASHBANG") != std::string::npos) {
             accent = kColAmber;
         }
 
@@ -2518,7 +2525,7 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
         }
 
         const std::string pingMsg =
-            std::string("(( FUNK-PING: ") + sectorLabel(session.lastRadioPingSector()) + " ))";
+            std::string("(( RADIO PING: ") + sectorLabel(session.lastRadioPingSector()) + " ))";
         const float pScale = 1.55f * s;
         const float tw = batch_.measureTextWidth(pingMsg, pScale);
         const float th = UiBatchRenderer::glyphHeight(pScale);
@@ -2552,8 +2559,8 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
         // Downed central warning overlay
         const int secLeft = std::max(0, static_cast<int>(std::ceil(player.downedTimer())));
         const bool pulse = std::fmod(uiClock_, 0.7f) < 0.40f;
-        const std::string line1 = "SCHWER VERLETZT – VERBLUTUNG IN " + std::to_string(secLeft) + "s";
-        const std::string line2 = "DRÜCKE [V] FUNK / [Q] PING FÜR HILFE";
+        const std::string line1 = "CRITICAL – BLEEDING OUT IN " + std::to_string(secLeft) + "s";
+        const std::string line2 = "PRESS [V] RADIO / [Q] PING FOR HELP";
 
         const float s1 = 1.75f * s;
         const float s2 = 1.32f * s;
@@ -2582,7 +2589,7 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
             const float barY = by + bh + 28.0f * s;
             const int pct = static_cast<int>(std::round(session.revivePromptProgress() * 100.0f));
             batch_.drawTextCentered(cx, barY - UiBatchRenderer::lineHeight(1.30f * s),
-                                    1.30f * s, "WIEDERBELEBUNG... " + std::to_string(pct) + "%", kColGreen);
+                                    1.30f * s, "REVIVING... " + std::to_string(pct) + "%", kColGreen);
             drawProgressBar(cx - barW * 0.5f, barY, barW, barH, session.revivePromptProgress(),
                             kColGreen, glm::vec4(0.03f, 0.06f, 0.04f, 0.86f), kColWhite);
         }
@@ -2616,7 +2623,7 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
                 const float barH = 14.0f * s;
                 const int pct = static_cast<int>(std::round(session.revivePromptProgress() * 100.0f));
                 batch_.drawTextCentered(cx, nextCenterY, 1.32f * s,
-                                        "WIEDERBELEBUNG... " + std::to_string(pct) + "%", kColGreen);
+                                        "REVIVING... " + std::to_string(pct) + "%", kColGreen);
                 drawProgressBar(cx - barW * 0.5f,
                                 nextCenterY + UiBatchRenderer::lineHeight(1.32f * s) + 2.0f * s,
                                 barW, barH, session.revivePromptProgress(),
@@ -2633,8 +2640,8 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
                 const float barH = 14.0f * s;
                 const int pct = static_cast<int>(std::round(session.consolePromptProgress() * 100.0f));
                 const std::string lbl = isSoloOverride
-                    ? ("NOTFALL-OVERRIDE... " + std::to_string(pct) + "%")
-                    : "DOPPEL-KONSOLE SYNCHRONISIERT...";
+                    ? ("EMERGENCY OVERRIDE... " + std::to_string(pct) + "%")
+                    : "DUAL CONSOLE SYNCING...";
                 const glm::vec4 col = isSoloOverride ? kColAmber : kColCyan;
                 batch_.drawTextCentered(cx, nextCenterY, 1.32f * s, lbl, col);
                 drawProgressBar(cx - barW * 0.5f,
@@ -2645,7 +2652,7 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
         }
     } else if (player.inLocker()) {
         const float hintScale = 1.60f * s;
-        const std::string hint = "[E] SPIND VERLASSEN";
+        const std::string hint = "[E] EXIT LOCKER";
         const float tw = batch_.measureTextWidth(hint, hintScale);
         const float th = UiBatchRenderer::glyphHeight(hintScale);
         const float bx = cx - (tw + 24.0f * s) * 0.5f;
@@ -2671,12 +2678,12 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
                 ? ((session.localPlayerIndex() == 0) ? kColHostGlow : kColClientGlow)
                 : kColLime;
             const glm::vec4 pipCol = (gs > 0) ? activePipCol : kColDim;
-            const std::string gsText = "■ KNICKLICHTER x" + std::to_string(gs);
+            const std::string gsText = "■ GLOWSTICKS x" + std::to_string(gs);
             batch_.drawText(baseX, curY, labelScale, gsText,
                             (gs > 0) ? kColWhite : kColDim);
             batch_.drawText(baseX, curY, labelScale, "■", pipCol);
-            const std::string gadgetText = "KÖDER x" + std::to_string(player.decoys()) +
-                                           " [X]  BLEND x" + std::to_string(player.flashbangs()) + " [T]";
+            const std::string gadgetText = "DECOY x" + std::to_string(player.decoys()) +
+                                           " [X]  FLASH x" + std::to_string(player.flashbangs()) + " [T]";
             batch_.drawText(baseX + batch_.measureTextWidth(gsText, labelScale) + 22.0f * s, curY,
                             labelScale, gadgetText,
                             (player.decoys() + player.flashbangs() > 0) ? kColAmber : kColDim);
@@ -2691,15 +2698,15 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
             const bool low = (!empty && bat < 20.0f);
             const bool flashRed = low && (std::fmod(uiClock_, 0.55f) < 0.28f);
 
-            std::string batLabel = "BATTERIE ";
+            std::string batLabel = "BATTERY ";
             if (emergencyOn) {
-                batLabel += "NOTLICHT";
+                batLabel += "EMERGENCY";
             } else if (empty) {
-                batLabel += "LEER";
+                batLabel += "EMPTY";
             } else {
                 batLabel += std::to_string(static_cast<int>(std::round(bat))) + "%";
                 if (!player.flashlightOn()) {
-                    batLabel += " [AUS]";
+                    batLabel += " [OFF]";
                 }
             }
 
@@ -2733,7 +2740,7 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
             const bool exhausted = player.isExhausted();
             const bool flashRed = exhausted && (std::fmod(uiClock_, 0.45f) < 0.24f);
 
-            const std::string stamLabel = exhausted ? "AUSDAUER [ERSCHÖPFT]" : "AUSDAUER";
+            const std::string stamLabel = exhausted ? "STAMINA [EXHAUSTED]" : "STAMINA";
             const glm::vec4 textCol = exhausted ? (flashRed ? kColRed : kColAmber) : kColCyan;
             const glm::vec4 fillCol = exhausted
                 ? (flashRed ? kColRed : glm::vec4(0.86f, 0.28f, 0.20f, 0.95f))
@@ -2760,18 +2767,18 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
             std::string hpLabel;
             glm::vec4 hpCol = kColGreen;
             if (hp >= maxHp) {
-                hpLabel = "ZUSTAND: " + pips;
+                hpLabel = "HEALTH: " + pips;
                 hpCol = kColGreen;
             } else if (hp <= 1) {
                 const bool pulseCrit = std::fmod(uiClock_, 0.65f) < 0.35f;
-                hpLabel = "KRITISCH: " + pips;
+                hpLabel = "CRITICAL: " + pips;
                 hpCol = pulseCrit ? kColRed : kColAmber;
             } else {
-                hpLabel = "VERLETZT: " + pips;
+                hpLabel = "INJURED: " + pips;
                 hpCol = kColAmber;
             }
             if (player.hitGraceTimer() > 0.05f) {
-                hpLabel += " [FLUCHT]";
+                hpLabel += " [ESCAPE]";
             }
             batch_.drawText(baseX, curY, labelScale, hpLabel, hpCol);
         }
@@ -2780,7 +2787,7 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
     // --- BOTTOM-RIGHT: Compact Co-op Voice/Radio Controls Hint ---
     if (isCoop) {
         const float hintScale = 1.20f * s;
-        const std::string coopHint = "[V] FUNK | [Q] PING | [M] MIC";
+        const std::string coopHint = "[V] RADIO | [Q] PING | [M] MIC";
         batch_.drawTextRight(w - padX, h - 38.0f * s, hintScale, coopHint,
                              glm::vec4(0.74f, 0.82f, 0.80f, 0.80f));
     }
@@ -2789,7 +2796,7 @@ void UiOverlay::renderPlayingHud(const GameSession& session,
     if (isCoop && session.isLocalCoopJumpscareActive()) {
         const bool blink = std::fmod(uiClock_, 0.14f) < 0.08f;
         if (blink) {
-            batch_.drawTextCentered(cx, 66.0f * s, 2.0f * s, "● ERR // ANGRIFF!", kColRed);
+            batch_.drawTextCentered(cx, 66.0f * s, 2.0f * s, "● ERR // ATTACK!", kColRed);
         }
     }
 
@@ -3001,8 +3008,8 @@ void UiOverlay::renderRunIntroOverlay(const GameSession& session, int viewportW,
             smoothstep(RUN_INTRO_SKIP_UNLOCK_SEC, RUN_INTRO_SKIP_UNLOCK_SEC + 0.35f, elapsed) * outFade;
         if (skipAlpha > 0.01f) {
             const std::string skipHint = gamepadActive_
-                ? "[E] ÜBERSPRINGEN"
-                : "[LEERTASTE] / [E] ÜBERSPRINGEN";
+                ? "[E] SKIP"
+                : "[SPACE] / [E] SKIP";
             float hintScale = 1.24f * s;
             const float maxHintW = w * 0.48f;
             const float rawHintW = batch_.measureTextWidth(skipHint, hintScale);
@@ -3106,7 +3113,7 @@ void UiOverlay::renderJumpscareOverlay(const GameSession& session, int viewportW
     const float p = session.jumpscareProgress();
     const bool blink = std::fmod(uiClock_, 0.14f) < 0.08f;
     if (blink) {
-        batch_.drawText(34.0f * s, 28.0f * s, 2.0f * s, "● ERR // SIGNALVERLUST", kColRed);
+        batch_.drawText(34.0f * s, 28.0f * s, 2.0f * s, "● ERR // SIGNAL LOST", kColRed);
     }
     if (p > 0.72f) {
         const float fadeToBlack = clamp((p - 0.72f) / 0.28f, 0.0f, 1.0f);
@@ -3138,22 +3145,22 @@ void UiOverlay::renderPauseMenu(const GameSession& session,
 
     if (!isCoop) {
         batch_.drawTextCentered(panelX + panelW * 0.5f, panelY + 20.0f * s, 2.4f * s,
-                                "PAUSE // OPTIONEN", kColWhite);
+                                "PAUSE // OPTIONS", kColWhite);
         batch_.drawTextCentered(panelX + panelW * 0.5f, panelY + 56.0f * s, 1.22f * s,
                                 "SEED: " + std::to_string(session.seed()) +
                                 "  |  " + difficultyName(session.difficulty()) +
                                 " // " + challengeModeName(session.challengeMode()) +
-                                "  |  ZEIT: " + formatClock(session.elapsedTime()),
+                                "  |  TIME: " + formatClock(session.elapsedTime()),
                                 kColMuted);
     } else {
         batch_.drawTextCentered(panelX + panelW * 0.5f, panelY + 18.0f * s, 2.05f * s,
-                                "PAUSE // CO-OP LÄUFT WEITER!", kColAmber);
+                                "PAUSE // CO-OP STILL RUNNING!", kColAmber);
         batch_.drawTextCentered(panelX + panelW * 0.5f, panelY + 52.0f * s, 1.12f * s,
                                 "SEED: " + std::to_string(session.seed()) +
                                 " | CO-OP " + difficultyName(session.difficulty()) +
                                 " // " + challengeModeName(session.challengeMode()) +
                                 " | PING: " + std::to_string(static_cast<int>(std::round(coopUi.rttMs))) +
-                                "ms | ZEIT: " + formatClock(session.elapsedTime()),
+                                "ms | TIME: " + formatClock(session.elapsedTime()),
                                 kColMuted);
     }
 
@@ -3162,27 +3169,27 @@ void UiOverlay::renderPauseMenu(const GameSession& session,
     const float valScale = labelScale;
 
     static constexpr const char* kSpLabels[8] = {
-        "FORTSETZEN",
-        "MAUS-EMPFINDLICHKEIT",
-        "LAUTSTÄRKE",
-        "VHS-INTENSITÄT",
-        "PS1 VERTEX-JITTER",
-        "STEUERUNG",
-        "NEUSTART (GLEICHER SEED)",
-        "HAUPTMENÜ"
+        "RESUME",
+        "MOUSE SENSITIVITY",
+        "MASTER VOLUME",
+        "VHS INTENSITY",
+        "PS1 VERTEX JITTER",
+        "CONTROLS",
+        "RESTART (SAME SEED)",
+        "MAIN MENU"
     };
 
     static constexpr const char* kCoopLabels[10] = {
-        "FORTSETZEN",
-        "MAUS-EMPFINDLICHKEIT",
-        "LAUTSTÄRKE",
-        "MIKROFON [M]",
-        "MIC-SCHWELLE",
-        "VOICE-LAUTSTÄRKE",
-        "VHS-INTENSITÄT",
-        "PS1 VERTEX-JITTER",
-        "STEUERUNG",
-        "VERBINDUNG TRENNEN"
+        "RESUME",
+        "MOUSE SENSITIVITY",
+        "MASTER VOLUME",
+        "MICROPHONE [M]",
+        "MIC THRESHOLD",
+        "VOICE VOLUME",
+        "VHS INTENSITY",
+        "PS1 VERTEX JITTER",
+        "CONTROLS",
+        "DISCONNECT"
     };
 
     for (const auto& mw : widgets) {
@@ -3240,7 +3247,7 @@ void UiOverlay::renderPauseMenu(const GameSession& session,
                     valStr = vhsLevelLabel(settings.vhsIntensity);
                     break;
                 case 4:
-                    valStr = settings.ps1VertexSnap ? "AN" : "AUS";
+                    valStr = settings.ps1VertexSnap ? "ON" : "OFF";
                     valCol = settings.ps1VertexSnap ? kColGreen : kColMuted;
                     break;
                 default:
@@ -3259,7 +3266,7 @@ void UiOverlay::renderPauseMenu(const GameSession& session,
                     break;
                 }
                 case 3:
-                    valStr = settings.micMuted ? "STUMM" : "AN";
+                    valStr = settings.micMuted ? "MUTED" : "ON";
                     valCol = settings.micMuted ? kColRed : kColGreen;
                     break;
                 case 4: {
@@ -3276,7 +3283,7 @@ void UiOverlay::renderPauseMenu(const GameSession& session,
                     valStr = vhsLevelLabel(settings.vhsIntensity);
                     break;
                 case 7:
-                    valStr = settings.ps1VertexSnap ? "AN" : "AUS";
+                    valStr = settings.ps1VertexSnap ? "ON" : "OFF";
                     valCol = settings.ps1VertexSnap ? kColGreen : kColMuted;
                     break;
                 default:
@@ -3318,7 +3325,7 @@ void UiOverlay::renderDeathScreen(const GameSession& session,
     batch_.drawTextCentered(panelX + panelW * 0.5f, panelY + 46.0f * s, 3.1f * s,
                             "NO SIGNAL", kColRed);
     batch_.drawTextCentered(panelX + panelW * 0.5f, panelY + 90.0f * s, 1.50f * s,
-                            isCoop ? "// CO-OP TEAM AUSGEFALLEN" : "// AUFNAHME ABGEBROCHEN", kColWhite);
+                            isCoop ? "// CO-OP TEAM LOST" : "// RECORDING TERMINATED", kColWhite);
 
     // Stats card
     const float statX = panelX + 36.0f * s;
@@ -3335,7 +3342,7 @@ void UiOverlay::renderDeathScreen(const GameSession& session,
     const float lineStep = (isCoop ? 28.0f : 31.0f) * s;
 
     const std::string cause = session.deathCause().empty()
-        ? "UNBEKANNTE BEDROHUNG"
+        ? "UNKNOWN THREAT"
         : session.deathCause();
     float causeScale = stScale;
     const float maxCauseW = statW - 28.0f * s;
@@ -3353,16 +3360,16 @@ void UiOverlay::renderDeathScreen(const GameSession& session,
     };
 
     if (isCoop) {
-        const std::string p1Tag = (session.localPlayerIndex() == 0) ? "SPIELER 1 (DU)" : "SPIELER 1";
-        const std::string p2Tag = (session.localPlayerIndex() == 1) ? "SPIELER 2 (DU)" : "SPIELER 2";
-        drawStatRow(p1Tag, lifeStateGermanOutcome(session.player(0).lifeState(), false), kColRed);
-        drawStatRow(p2Tag, lifeStateGermanOutcome(session.player(1).lifeState(), false), kColRed);
+        const std::string p1Tag = (session.localPlayerIndex() == 0) ? "PLAYER 1 (YOU)" : "PLAYER 1";
+        const std::string p2Tag = (session.localPlayerIndex() == 1) ? "PLAYER 2 (YOU)" : "PLAYER 2";
+        drawStatRow(p1Tag, lifeStateOutcomeLabel(session.player(0).lifeState(), false), kColRed);
+        drawStatRow(p2Tag, lifeStateOutcomeLabel(session.player(1).lifeState(), false), kColRed);
     }
-    drawStatRow("ZEIT", endScreenTimeText(session.elapsedTime()), newRecord_ ? kColAmber : kColWhite);
-    drawStatRow("ENERGIEKERNE",
+    drawStatRow("TIME", endScreenTimeText(session.elapsedTime()), newRecord_ ? kColAmber : kColWhite);
+    drawStatRow("ENERGY CORES",
                 std::to_string(session.coresCollected()) + " / " + std::to_string(session.coresRequired()),
                 kColCyan);
-    drawStatRow("KARTE / MODUS",
+    drawStatRow("MAP / MODE",
                 (isCoop ? std::string("CO-OP ") : std::string()) +
                 difficultyName(session.difficulty()) + " // " +
                 challengeModeName(session.challengeMode()),
@@ -3372,13 +3379,13 @@ void UiOverlay::renderDeathScreen(const GameSession& session,
     const auto widgets = computeWidgets(session, coopUi, viewportW, viewportH);
     const float btnScale = 1.55f * s;
     static constexpr const char* kSpActions[3] = {
-        "ERNEUT (GLEICHER SEED)",
-        "NEUER SEED",
-        "HAUPTMENÜ"
+        "RETRY (SAME SEED)",
+        "NEW SEED",
+        "MAIN MENU"
     };
     static constexpr const char* kCoopActions[2] = {
-        "ZURÜCK ZUR LOBBY",
-        "TRENNEN / HAUPTMENÜ"
+        "RETURN TO LOBBY",
+        "DISCONNECT / MAIN MENU"
     };
 
     for (const auto& mw : widgets) {
@@ -3421,12 +3428,12 @@ void UiOverlay::renderVictoryScreen(const GameSession& session,
     batch_.drawRect(panelX, panelY, panelW, 5.0f * s, kColGreen);
 
     batch_.drawText(panelX + 24.0f * s, panelY + 18.0f * s, 1.35f * s,
-                    "■ AUFNAHME GESICHERT // LUFTSCHLEUSE VERSIEGELT", kColGreen);
+                    "■ RECORDING SAVED // AIRLOCK SEALED", kColGreen);
 
     batch_.drawTextCentered(panelX + panelW * 0.5f, panelY + 46.0f * s, 2.70f * s,
-                            isCoop ? "CO-OP FLUCHT GELUNGEN" : "FLUCHT GELUNGEN", kColGreen);
+                            isCoop ? "CO-OP ESCAPE SUCCESSFUL" : "ESCAPE SUCCESSFUL", kColGreen);
     batch_.drawTextCentered(panelX + panelW * 0.5f, panelY + 88.0f * s, 1.50f * s,
-                            "// SEKTOR VERLASSEN", kColWhite);
+                            "// SECTOR EXITED", kColWhite);
 
     const float statX = panelX + 36.0f * s;
     const float statY = panelY + 120.0f * s;
@@ -3450,25 +3457,25 @@ void UiOverlay::renderVictoryScreen(const GameSession& session,
     if (isCoop) {
         const PlayerLifeState p0Life = session.player(0).lifeState();
         const PlayerLifeState p1Life = session.player(1).lifeState();
-        const std::string p1Tag = (session.localPlayerIndex() == 0) ? "SPIELER 1 (DU)" : "SPIELER 1";
-        const std::string p2Tag = (session.localPlayerIndex() == 1) ? "SPIELER 2 (DU)" : "SPIELER 2";
-        drawStatRow(p1Tag, lifeStateGermanOutcome(p0Life, true),
+        const std::string p1Tag = (session.localPlayerIndex() == 0) ? "PLAYER 1 (YOU)" : "PLAYER 1";
+        const std::string p2Tag = (session.localPlayerIndex() == 1) ? "PLAYER 2 (YOU)" : "PLAYER 2";
+        drawStatRow(p1Tag, lifeStateOutcomeLabel(p0Life, true),
                     (p0Life == PlayerLifeState::Alive) ? kColGreen : kColRed);
-        drawStatRow(p2Tag, lifeStateGermanOutcome(p1Life, true),
+        drawStatRow(p2Tag, lifeStateOutcomeLabel(p1Life, true),
                     (p1Life == PlayerLifeState::Alive) ? kColGreen : kColRed);
     }
     const int restBat = static_cast<int>(std::round(clamp(session.localPlayer().battery(), 0.0f, 100.0f)));
-    drawStatRow("ZEIT", endScreenTimeText(session.elapsedTime()), newRecord_ ? kColAmber : kColWhite);
-    drawStatRow("ENERGIEKERNE",
+    drawStatRow("TIME", endScreenTimeText(session.elapsedTime()), newRecord_ ? kColAmber : kColWhite);
+    drawStatRow("ENERGY CORES",
                 std::to_string(session.coresCollected()) + " / " + std::to_string(session.coresRequired()),
                 kColCyan);
     if (!isCoop) {
-        drawStatRow("REST-BATTERIE", std::to_string(restBat) + "%", kColAmber);
-        drawStatRow("REST-KNICKLICHTER", "x" + std::to_string(session.localPlayer().glowsticks()), kColLime);
+        drawStatRow("REMAINING BATTERY", std::to_string(restBat) + "%", kColAmber);
+        drawStatRow("REMAINING GLOWSTICKS", "x" + std::to_string(session.localPlayer().glowsticks()), kColLime);
     } else {
-        drawStatRow("DEINE REST-BATTERIE", std::to_string(restBat) + "%", kColAmber);
+        drawStatRow("YOUR BATTERY", std::to_string(restBat) + "%", kColAmber);
     }
-    drawStatRow("KARTE / MODUS",
+    drawStatRow("MAP / MODE",
                 (isCoop ? std::string("CO-OP ") : std::string()) +
                 difficultyName(session.difficulty()) + " // " +
                 challengeModeName(session.challengeMode()),
@@ -3478,13 +3485,13 @@ void UiOverlay::renderVictoryScreen(const GameSession& session,
     const auto widgets = computeWidgets(session, coopUi, viewportW, viewportH);
     const float btnScale = 1.55f * s;
     static constexpr const char* kSpActions[3] = {
-        "NEUER RUN",
-        "GLEICHER SEED",
-        "HAUPTMENÜ"
+        "NEW RUN",
+        "SAME SEED",
+        "MAIN MENU"
     };
     static constexpr const char* kCoopActions[2] = {
-        "ZURÜCK ZUR LOBBY",
-        "TRENNEN / HAUPTMENÜ"
+        "RETURN TO LOBBY",
+        "DISCONNECT / MAIN MENU"
     };
 
     for (const auto& mw : widgets) {
@@ -3522,7 +3529,7 @@ void UiOverlay::renderDebugOverlay(const GameSession& session,
     } else if (player.isDowned()) {
         stance = "DOWNED";
     } else if (player.inLocker()) {
-        stance = player.seenEnteringLocker() ? "LOCKER(GESEHEN!)" : "LOCKER(SICHER)";
+        stance = player.seenEnteringLocker() ? "LOCKER(SPOTTED!)" : "LOCKER(SAFE)";
     } else if (player.isSprinting()) {
         stance = "SPRINT";
     } else if (player.isCrouching()) {
@@ -3537,7 +3544,7 @@ void UiOverlay::renderDebugOverlay(const GameSession& session,
         "FPS: " + formatFloat1(fps) +
         " | SEED: " + std::to_string(session.seed()) +
         " | " + (session.isCoop() ? "CO-OP " : "") + difficultyName(session.difficulty()) +
-        " | MODUS: " + challengeModeName(session.challengeMode()),
+        " | MODE: " + challengeModeName(session.challengeMode()),
         kColWhite);
 
     if (session.isCoop()) {
@@ -3584,19 +3591,19 @@ void UiOverlay::renderDebugOverlay(const GameSession& session,
             std::to_string(lastNoiseCount_) + ")",
             glm::vec4(0.96f, 0.78f, 0.34f, 1.0f));
     } else {
-        lines.emplace_back("NOISE: STILL (0.0m)", kColDim);
+        lines.emplace_back("NOISE: QUIET (0.0m)", kColDim);
     }
 
     std::string lightInfo =
-        "LAMPE: " + std::string(player.flashlightOn() ? "AN" : "AUS") +
+        "LIGHT: " + std::string(player.flashlightOn() ? "ON" : "OFF") +
         " (" + formatFloat1(player.battery()) + "% F=" + formatFloat2(player.flashlightFlicker()) + ")" +
         " | GLOWS: " + std::to_string(session.interactables().glowsticks().size());
     if (activeLightCount >= 0) {
-        lightInfo += " | LICHTER: " + std::to_string(activeLightCount) + "/16";
+        lightInfo += " | LIGHTS: " + std::to_string(activeLightCount) + "/16";
     }
     lines.emplace_back(lightInfo, kColMuted);
 
-    lines.emplace_back("--- MONSTER (" + std::to_string(session.monsters().activeCount()) +
+    lines.emplace_back("--- MONSTERS (" + std::to_string(session.monsters().activeCount()) +
                        "/" + std::to_string(session.monsters().monsters().size()) + ") ---",
                        kColCyan);
 
@@ -3605,15 +3612,15 @@ void UiOverlay::renderDebugOverlay(const GameSession& session,
         if (!m.active) {
             lines.emplace_back(
                 std::string(monsterDisplayName(m.type)) + " [W" +
-                std::to_string(m.activationWave) + " INAKTIV]",
+                std::to_string(m.activationWave) + " INACTIVE]",
                 kColDim);
         } else {
             const std::string line =
                 std::string(monsterDisplayName(m.type)) + " [" +
                 monsterShortStateName(m.state) + "] " +
                 formatFloat1(dist) + "m" +
-                (m.type == MonsterType::Mimic && m.mimicDisguised ? " (TARN)" : "") +
-                (m.targetLockerId >= 0 ? " ->SPIND!" : "");
+                (m.type == MonsterType::Mimic && m.mimicDisguised ? " (DISG)" : "") +
+                (m.targetLockerId >= 0 ? " ->LOCKER!" : "");
             lines.emplace_back(line, monsterStateColor(m.state, uiClock_));
         }
     }
@@ -3672,7 +3679,7 @@ void UiOverlay::renderDebugMinimap(const GameSession& session, int viewportW, in
               glm::vec4(0.28f, 0.66f, 0.72f, 0.85f),
               1.5f * s);
 
-    batch_.drawText(boxX + pad, boxY + pad * 0.7f, legendScale, "DEBUG-KARTE [F3]", kColCyan);
+    batch_.drawText(boxX + pad, boxY + pad * 0.7f, legendScale, "DEBUG MAP [F3]", kColCyan);
 
     const float originX = boxX + (boxW - mapW) * 0.5f;
     const float originY = boxY + pad + headerH;
@@ -3844,7 +3851,7 @@ void UiOverlay::renderDebugMinimap(const GameSession& session, int viewportW, in
 
     // Compact legend footer
     const float legY = originY + mapH + 5.0f * s;
-    batch_.drawText(boxX + pad, legY, legendScale, "■KERN", kColCyan);
+    batch_.drawText(boxX + pad, legY, legendScale, "■CORE", kColCyan);
     batch_.drawText(boxX + pad + 52.0f * s, legY, legendScale, "■EXIT",
                     session.isExitUnlocked() ? kColGreen : kColRed);
     if (session.isCoop()) {
